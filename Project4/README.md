@@ -1,0 +1,1 @@
+MPI + CUDA: Combine training distribution using MPI with GPU-parallelized computation on each device in the cluster.
