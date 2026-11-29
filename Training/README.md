@@ -1,6 +1,6 @@
 The purpose of this folder is for training data and related scripts
 
-/Datasets contains the raw parquet files
+/Datasets contains the raw .parquet files
 
 Full references the whole collection of data
 Partial means some subset
@@ -13,3 +13,4 @@ Partial is just whatever you want to parse at a given moment for testing/ develo
 Same Full/Partial convention
 
 Scripts are just the related scripts to turn Datasets into Parsed files
+source .venv/bin/activate
