@@ -14,4 +14,3 @@ int main()
 
     struct Model *model = Model_Create(&debugging_config);
 }
-
