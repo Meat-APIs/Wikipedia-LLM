@@ -3,23 +3,23 @@
 #include <stdint.h>
 #include <stddef.h>
 
-typedef uint8_t Token;
+#define EOS_MARKER "<ENDOFTEXT>"
+#define EOS_MARKER_LEN (sizeof(EOS_MARKER) - 1)
+
+typedef uint32_t Token;
 
 struct Tokenizer 
 {
-
+	size_t vocab_size;
+	uint32_t eos_token;
 } Tokenizer;
 
-static struct Tokenizer Tokenizer_Manager;
+void Tokenizer_Init(Tokenizer *tokenizer);
 
-typedef struct 
-{
-    uint32_t *data;
-    size_t size;
-    size_t capacity;
-} TokenArray;
+size_t Tokenizer_Encode(const Tokenizer *tokenizer, const char *text, size_t text_len, uint32_t *tokens);
 
-void Tokenizer_Init();
+size_t Tokenizer_Decode(const Tokenizer *tokenizer, const uint32_t *tokens, size_t num_tokens, char *text);
 
-TokenArray *Tokenizer_Encode(char * buffer);
-char *Tokenizer_Decode(TokenArray * tokens);
+int Tokenizer_Save(const Tokenizer *tokenizer, const char *filename);
+
+int Tokenizer_Load(Tokenizer *tokenizer, const char *filename);
