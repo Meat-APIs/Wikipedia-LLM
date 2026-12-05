@@ -7,7 +7,7 @@ typedef struct
 {
     float *data;
 
-    size_t row;
+    size_t rows;
     size_t cols;
 } Matrix;
 

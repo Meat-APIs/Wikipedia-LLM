@@ -1,32 +1,32 @@
 #include "matrix.h"
 #include <stdlib.h>
 
-Matrix *Matrix_Create(size_t row, size_t cols)
+Matrix *Matrix_Create(size_t rows, size_t cols)
 {
     Matrix *mat = malloc(sizeof(Matrix)); 
 
-    mat->row = row;
+    mat->rows = rows;
     mat->cols = cols;
-    mat->data = calloc(row * cols, sizeof(float));
+    mat->data = calloc(rows * cols, sizeof(float));
 
     return mat;
 }
 
 float Matrix_Get(Matrix *mat, size_t row, size_t col)
 {
-    return mat->data[col * mat->row + row];
+    return mat->data[row * mat->cols + col];
 }
 
 void Matrix_Set(Matrix *mat, size_t row, size_t col, float value)
 {
-    mat->data[col * mat->row + row] = value;
+    mat->data[row * mat->cols + col] = value;
 }
 
 Matrix *Matrix_Add(Matrix *a, Matrix *b)
 {
-    Matrix *result = Matrix_Create(a->row, a->cols);
+    Matrix *result = Matrix_Create(a->rows, a->cols);
     
-    for (int i = 0; i < a->row * a->cols; i++)
+    for (int i = 0; i < a->rows * a->cols; i++)
         result->data[i] = a->data[i] + b->data[i];
     
     return result;
@@ -34,17 +34,17 @@ Matrix *Matrix_Add(Matrix *a, Matrix *b)
 
 Matrix *Matrix_Multiply(Matrix *a, Matrix *b)
 {
-    Matrix *result = Matrix_Create(a->row, b->cols);
+    Matrix *result = Matrix_Create(a->rows, b->cols);
 
-    for (int i = 0; i < a->row; i++)
+    for (int i = 0; i < a->rows; i++)
     {
         for (int j = 0; j < b->cols; j++)
         {
             for (int k = 0; k < a->cols; k++)
             {
-                result->data[j * result->row + i] += 
-                    a->data[k * a->row + i] *
-                    b->data[j * b->row + k];
+                result->data[i * result->cols + j] += 
+                    a->data[i * a->cols + k] *
+                    b->data[k * b->cols + j];
 
             }
         }
@@ -55,14 +55,14 @@ Matrix *Matrix_Multiply(Matrix *a, Matrix *b)
 
 Matrix *Matrix_Transpose(Matrix *a)
 {
-    Matrix *result = Matrix_Create(a->cols, a->row);
+    Matrix *result = Matrix_Create(a->cols, a->rows);
 
-    for (int i = 0; i < a->row; i++)
+    for (int i = 0; i < a->rows; i++)
     {
         for (int j = 0; j < a->cols; j++)
         {
-            result->data[i * result->row + j] =
-                a->data[j * a->row + i];
+            result->data[j * result->cols + i] =
+                a->data[i * a->cols + j];
         }
     }
     return result;
@@ -70,7 +70,7 @@ Matrix *Matrix_Transpose(Matrix *a)
 
 int Matrix_Validate(Matrix *mat)
 {
-    return (mat && mat->data && mat->row != 0 && mat->cols != 0);
+    return (mat && mat->data && mat->rows != 0 && mat->cols != 0);
 }
 
 void Matrix_Free(Matrix *matrix)
