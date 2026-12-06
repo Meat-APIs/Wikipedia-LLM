@@ -86,7 +86,7 @@ def parse_files(files: list[Path], results_directory):
         for entry in data:
             output += f"# {entry["name"]}\n\n"
             output += parse_section(entry["sections"])
-			output += EOS_MARKER + "\n"
+            output += EOS_MARKER + "\n"
 
         if len(output) > MAX_CHUNK_SIZE:
             file = open(f"{results_directory}/{str(chunk_counter)}.cluster", "w", encoding="utf-8")
