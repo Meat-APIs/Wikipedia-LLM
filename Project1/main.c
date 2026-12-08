@@ -70,12 +70,12 @@ int main(int argc, char **argv)
     ModelConfiguration config = {
         .vocab_size = 257,
         .context_length = 128,
-        .d_model = 64,
-        .num_layers = 2,
-        .num_heads = 4,
-        .d_ff = 4 * 64,
-        .batch_size = 2,
-        .learning_rate = 3e-4f,
+        .d_model = 128,
+        .num_layers = 6,
+        .num_heads = 8,
+        .d_ff = 4 * 128,
+        .batch_size = 4,    
+        .learning_rate = 3e-5f,
         .weight_decay = 0.01f,
         .max_steps = 3000
     };

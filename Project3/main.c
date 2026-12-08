@@ -36,7 +36,7 @@ static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
 
         prompt_length = strlen(prompt);
         token_count = Tokenizer_Encode(tokenizer, prompt, prompt_length, input_tokens);
-        generated_count = Model_Generate(model, input_tokens, token_count, generated_tokens, 1024);
+        generated_count = Model_Generate(model, input_tokens, token_count, generated_tokens, sizeof(generated_tokens) / sizeof(generated_tokens[0]));
         Tokenizer_Decode(tokenizer, generated_tokens, generated_count, generated_text);
 
         printf("%s%s\n", prompt, generated_text);
@@ -74,22 +74,39 @@ static void Broadcast_Model(Model *model)
     }
 }
 
-static void Average_Gradients(Model *model, int world_size)
+static void Synchronize_Gradients(Model *model, float *reduction_buffer, float local_loss, size_t accumulated_steps, int world_size, float *global_loss)
 {
+    size_t offset = 0;
+    float divisor = (float)(world_size * accumulated_steps);
+
     for (size_t index = 0; index < Model_Parameter_Slots(model); index++)
     {
         Parameter *parameter = Model_Parameter_At(model, index);
         size_t value_count = parameter->rows * parameter->cols;
 
-        MPI_Allreduce(MPI_IN_PLACE, parameter->gradient, (int)value_count, MPI_FLOAT, MPI_SUM, MPI_COMM_WORLD);
+        memcpy(reduction_buffer + offset, parameter->gradient, value_count * sizeof(float));
+        offset += value_count;
+    }
+
+    reduction_buffer[offset] = local_loss;
+    MPI_Allreduce(MPI_IN_PLACE, reduction_buffer, (int)(offset + 1), MPI_FLOAT, MPI_SUM, MPI_COMM_WORLD);
+    *global_loss = reduction_buffer[offset] / divisor;
+
+    offset = 0;
+    for (size_t index = 0; index < Model_Parameter_Slots(model); index++)
+    {
+        Parameter *parameter = Model_Parameter_At(model, index);
+        size_t value_count = parameter->rows * parameter->cols;
 
         for (size_t value_index = 0; value_index < value_count; value_index++)
-            parameter->gradient[value_index] /= (float)world_size;
+            parameter->gradient[value_index] = reduction_buffer[offset + value_index] / divisor;
+        offset += value_count;
     }
 }
 
 static void Training_Run_MPI(Model *model, Dataset *dataset, AdamW *optimizer, size_t steps, int rank, int world_size)
 {
+    const size_t accumulation_steps = 8;
     size_t grad_shape[4] = {
         model->config.batch_size,
         model->config.context_length,
@@ -107,13 +124,16 @@ static void Training_Run_MPI(Model *model, Dataset *dataset, AdamW *optimizer, s
     size_t batch_tokens = model->config.batch_size * model->config.context_length;
     DatasetBatch *batch = DatasetBatch_Create(model->config.batch_size, model->config.context_length);
     Tensor *grad_logits = Tensor_Create(grad_shape, grad_strides);
+    float *reduction_buffer = malloc((Model_Parameter_Count(model) + 1) * sizeof(float));
+    float accumulated_loss = 0.0f;
+    size_t steps_since_sync = 0;
 
     dataset->position = ((size_t)rank * batch_tokens) % (dataset->token_count - 1);
+    Model_Zero_Gradients(model);
 
     for (size_t step = 0; step < steps; step++)
     {
         float local_loss;
-        float global_loss;
         size_t target_count = batch->batch_size * batch->context_length;
         Tensor *logits;
 
@@ -124,39 +144,36 @@ static void Training_Run_MPI(Model *model, Dataset *dataset, AdamW *optimizer, s
         local_loss = Cross_Entropy_Forward(logits, batch->targets, target_count);
 
         Cross_Entropy_Backward(logits, batch->targets, target_count, grad_logits);
-        Model_Zero_Gradients(model);
         Model_Backward(model, batch->inputs, grad_logits);
 
-        Average_Gradients(model, world_size);
-        MPI_Allreduce(&local_loss, &global_loss, 1, MPI_FLOAT, MPI_SUM, MPI_COMM_WORLD);
-        global_loss /= (float)world_size;
+        accumulated_loss += local_loss;
+        steps_since_sync++;
 
-        AdamW_Step(optimizer, model);
+        if (steps_since_sync == accumulation_steps || step + 1 == steps)
+        {
+            float global_loss;
+            size_t window_start = step + 1 - steps_since_sync;
 
-        if (rank == 0)
-            printf("step %zu | loss %.6f\n", step + 1, global_loss);
+            Synchronize_Gradients(model, reduction_buffer, accumulated_loss, steps_since_sync, world_size, &global_loss);
+            AdamW_Step(optimizer, model);
+
+            if (rank == 0)
+                printf("steps %zu-%zu | loss %.6f\n", window_start + 1, step + 1, global_loss);
+
+            Model_Zero_Gradients(model);
+            accumulated_loss = 0.0f;
+            steps_since_sync = 0;
+        }
     }
 
+    free(reduction_buffer);
     Tensor_Free(grad_logits);
     DatasetBatch_Free(batch);
 }
 
 int main(int argc, char **argv)
 {
-    ModelConfiguration config = {
-        .vocab_size = 257,
-        .context_length = 128,
-        .d_model = 128,
-        .num_layers = 6,
-        .num_heads = 8,
-        .d_ff = 4 * 128,
-        .batch_size = 4,    
-        .learning_rate = 3e-5f,
-        .weight_decay = 0.01f,
-        .max_steps = 3000
-    };
     const char *directory = PARTIAL_PARSED_DIRECTORY;
-    size_t steps = config.max_steps;
     Tokenizer tokenizer;
     Dataset *dataset;
     Model *model;
@@ -170,6 +187,25 @@ int main(int argc, char **argv)
     MPI_Init(&argc, &argv);
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &world_size);
+
+    ModelConfiguration config = {
+        .vocab_size = 257,
+        .context_length = 256,
+        .d_model = 128,
+        .num_layers = 6,
+        .num_heads = 8,
+        .d_ff = 4 * 128,
+        .batch_size = 4,
+        .learning_rate = 3e-5f,
+        .weight_decay = 0.01f,
+        .max_steps = (int)(200 / world_size)
+    };
+    size_t steps = config.max_steps;
+    if (rank == 0)
+    {
+        printf("Running %zu times to make an effective %zu steps\n", steps, steps * world_size);
+        fflush(stdout);
+    }
 
     if (argc > 1)
         steps = (size_t)strtoul(argv[1], NULL, 10);
@@ -195,15 +231,13 @@ int main(int argc, char **argv)
             {
                 if (Model_Load(model, checkpoint_filename) != 0)
                 {
-                    fprintf(stderr, "Unable to load checkpoint: %s\n",
-                        checkpoint_filename);
+                    fprintf(stderr, "Unable to load checkpoint: %s\n", checkpoint_filename);
                     success = 0;
                 }
                 else
                 {
                     printf("loaded checkpoint: %s\n", checkpoint_filename);
-                    continue_training =
-                        Prompt_Yes_No("Continue training from this checkpoint?");
+                    continue_training = Prompt_Yes_No("Continue training from this checkpoint?");
                 }
             }
         }
