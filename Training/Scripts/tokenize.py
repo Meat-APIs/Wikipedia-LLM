@@ -23,7 +23,7 @@ def encode(text):
         if i < len(parts) - 1:
             tokens.append(EOS_TOKEN)
 
-    return np.array(tokens, dtype="<u4")
+    return np.array(tokens, dtype="<u2")
 
 def tokenize_files(files, result_directory):
 	first_file = True

@@ -63,7 +63,7 @@ def parse_files(files: list[Path], results_directory):
 
     for file in files:
 
-        if not file.is_file or not file.suffix == ".parquet":
+        if not file.is_file() or not file.suffix == ".parquet":
             continue
 
         print(f"Parsing {file}")

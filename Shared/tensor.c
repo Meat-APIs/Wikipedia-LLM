@@ -9,7 +9,7 @@ Tensor *Tensor_Create(size_t shape[4], size_t strides[4])
     tensor->rank = 0;
     tensor->size = 1;
 
-    for (int i = 0; i < 4; i++)
+    for (size_t i = 0; i < 4; i++)
     {
         tensor->shape[i] = shape[i];
         tensor->strides[i] = strides[i];
@@ -51,7 +51,7 @@ Tensor *Tensor_Copy(Tensor *tensor)
 size_t Tensor_Index(Tensor *tensor, size_t index[4])
 {
     size_t result = 0;
-    for (int i = 0; i < tensor->rank; i++)
+    for (size_t i = 0; i < tensor->rank; i++)
     {
         result += index[i] * tensor->strides[i];
     }

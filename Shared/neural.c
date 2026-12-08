@@ -17,7 +17,8 @@ float Random_Float(float min, float max)
 	return min + ((float)rand() / (float)RAND_MAX) * (max - min);
 }
 
-void SoftMax(const Tensor *input, Tensor *output) {
+void SoftMax(const Tensor *input, Tensor *output) 
+{
 	size_t n = input->shape[input->rank - 1];
 	size_t num_vectors = input->size / n;
 
@@ -26,7 +27,8 @@ void SoftMax(const Tensor *input, Tensor *output) {
 		size_t offset = i * n;
 		float max = input->data[offset];
 
-		for(size_t j = 1; j < n; j++) {
+		for(size_t j = 1; j < n; j++) 
+		{
 			if(input->data[offset + j] > max)
 			{
 				max = input->data[offset + j];
@@ -58,7 +60,8 @@ void SoftMax_Backward(const Tensor *output, const Tensor *grad_output, Tensor *g
 		size_t offset = i * n;
 		float dot_prod = 0.0f;
 
-		for(size_t j = 0; j < n; j++) {
+		for(size_t j = 0; j < n; j++) 
+		{
 			dot_prod += grad_output->data[offset + j] * output->data[offset + j];
 		}
 
@@ -70,19 +73,22 @@ void SoftMax_Backward(const Tensor *output, const Tensor *grad_output, Tensor *g
 }
 
 // tanh approximation of erf is used for gelu
-static float GELU_Tanh(float x) {
+static float GELU_Tanh(float x) 
+{
 	return tanhf(GELU_A * (x + GELU_B * x * x * x));
 }
 
 void GELU(const Tensor *input, Tensor *output) {
-	for(size_t i = 0; i < input->size; i++) {
+	for (size_t i = 0; i < input->size; i++) 
+	{
 		float x = input->data[i];
 		output->data[i] = x / 2 * (1 + GELU_Tanh(x));
 	}
 }
 
-void GELU_Backward(const Tensor *input, const Tensor *grad_output, Tensor *grad_input) {
-	for(size_t i = 0; i < input->size; i++)
+void GELU_Backward(const Tensor *input, const Tensor *grad_output, Tensor *grad_input) 
+{
+	for (size_t i = 0; i < input->size; i++)
 	{
 		float x = input->data[i];
 		float t = GELU_Tanh(x);
@@ -96,7 +102,7 @@ void LayerNorm_Normalize(const Tensor *input, Tensor *output, float epsilon)
 	size_t n = input->shape[input->rank - 1];
 	size_t num_vectors = input->size / n;
 
-	for(size_t i = 0; i < num_vectors; i++)
+	for (size_t i = 0; i < num_vectors; i++)
 	{
 		size_t offset = i * n;
 
@@ -127,7 +133,7 @@ void LayerNorm_Normalize(const Tensor *input, Tensor *output, float epsilon)
 	}
 }
 
-float Cross_Entropy_Forward(const Tensor *logits, const uint32_t *targets, size_t num_targets)
+float Cross_Entropy_Forward(const Tensor *logits, const Token *targets, size_t num_targets)
 {	
 	size_t n = logits->shape[logits->rank - 1];
 	float total_loss = 0.0f;
@@ -160,7 +166,7 @@ float Cross_Entropy_Forward(const Tensor *logits, const uint32_t *targets, size_
 	return total_loss / num_targets; 
 }
 
-void Cross_Entropy_Backward(const Tensor *logits, const uint32_t *targets, size_t num_targets, Tensor *grad_logits)
+void Cross_Entropy_Backward(const Tensor *logits, const Token *targets, size_t num_targets, Tensor *grad_logits)
 {
 	size_t n = logits->shape[logits->rank - 1];
 	
@@ -172,64 +178,17 @@ void Cross_Entropy_Backward(const Tensor *logits, const uint32_t *targets, size_
 
 		grad_logits->data[offset + targets[i]] -= 1.0f;
 
-		for(size_t j = 0; j < n; j++) {
+		for(size_t j = 0; j < n; j++) 
+		{
 			grad_logits->data[offset + j] /= num_targets;
 		}
 	}
 }
 
-// Parameter
-int Parameter_Init(Parameter *param, size_t rows, size_t cols) {
-	param->rows = rows;
-	param->cols = cols;
-	
-	size_t size = rows * cols;
-	param->value = calloc(size, sizeof(float));
-	param->grad = calloc(size, sizeof(float));
-	param->first_moment = calloc(size, sizeof(float));
-	param->second_moment = calloc(size, sizeof(float));
-
-	if (!param->value || !param->grad || !param->first_moment || !param->second_moment)
-	{
-		Parameter_Free(param);
-		return -1;
-	}
-
-	return 0;
-}
-
-void Parameter_Randomize(Parameter *param, float min, float max)
-{
-	size_t num_elms = param->rows * param->cols;
-	for(size_t i = 0; i < num_elms; i++)
-	{
-		param->value[i] = Random_Float(min, max);
-	}
-}
-
-void Parameter_Zero_Grad(Parameter *param)
-{
-	memset(param->grad, 0, param->rows * param->cols * sizeof(float));
-}
-
-void Parameter_Free(Parameter *param)
-{
-	free(param->value);
-	free(param->grad);
-	free(param->first_moment);
-	free(param->second_moment);
-
-	param->value = NULL;
-	param->grad = NULL;
-	param->first_moment = NULL;
-	param->second_moment = NULL;
-}
-
 // Linear Layer
 int Linear_Init(Linear *layer, size_t in_features, size_t out_features)
 {
-	if(Parameter_Init(&layer->weights, in_features, out_features)
-		+ Parameter_Init(&layer->bias, 1, out_features) != 0)
+	if(Parameter_Init(&layer->weights, in_features, out_features)+ Parameter_Init(&layer->bias, 1, out_features) != 0)
 	{
 		Linear_Free(layer);
 		return -1;
@@ -277,15 +236,13 @@ void Linear_Backward(Linear *layer, const Tensor *input, const Tensor *grad_outp
         {
             float grad = grad_output->data[i * out_features + j];
 
-            layer->bias.grad[j] += grad;
+            layer->bias.gradient[j] += grad;
 
             for (size_t k = 0; k < in_features; k++)
             {
-                layer->weights.grad[k * out_features + j] +=
-                    input->data[i * in_features + k] * grad;
+                layer->weights.gradient[k * out_features + j] += input->data[i * in_features + k] * grad;
 
-                grad_input->data[i * in_features + k] +=
-                    layer->weights.value[k * out_features + j] * grad;
+                grad_input->data[i * in_features + k] += layer->weights.value[k * out_features + j] * grad;
             }
         }
     }
@@ -300,7 +257,8 @@ void Linear_Free(Linear *layer)
 // Embedding Layer
 int Embedding_Init(Embedding *layer, size_t vocab_size, size_t embedding_dim)
 {
-	if(Parameter_Init(&layer->embeddings, vocab_size, embedding_dim) != 0) {
+	if(Parameter_Init(&layer->embeddings, vocab_size, embedding_dim) != 0) 
+	{
 		Parameter_Free(&layer->embeddings);
 		return -1;
 	};
@@ -308,7 +266,7 @@ int Embedding_Init(Embedding *layer, size_t vocab_size, size_t embedding_dim)
 	return 0;
 }
 
-void Embedding_Forward(const Embedding *layer, const uint32_t *token_ids, size_t num_tokens, Tensor *output)
+void Embedding_Forward(const Embedding *layer, const Token *token_ids, size_t num_tokens, Tensor *output)
 {
 	size_t dim = layer->embeddings.cols;
 	for(size_t i = 0; i < num_tokens; i++)
@@ -317,14 +275,16 @@ void Embedding_Forward(const Embedding *layer, const uint32_t *token_ids, size_t
 	}
 }
 
-void Embedding_Backward(Embedding *layer, const uint32_t *token_ids, size_t num_tokens, const Tensor *grad_output)
+void Embedding_Backward(Embedding *layer, const Token *token_ids, size_t num_tokens, const Tensor *grad_output)
 {
 	size_t dim = layer->embeddings.cols;
-	for(size_t i = 0; i < num_tokens; i++) {
-		uint32_t token = token_ids[i];
+	for(size_t i = 0; i < num_tokens; i++) 
+	{
+		Token token = token_ids[i];
 
-		for(size_t j = 0; j < dim; j++) {
-			layer->embeddings.grad[token * dim + j] += grad_output->data[i * dim + j];
+		for(size_t j = 0; j < dim; j++) 
+		{
+			layer->embeddings.gradient[token * dim + j] += grad_output->data[i * dim + j];
 		}
 	}
 }
@@ -336,14 +296,13 @@ void Embedding_Free(Embedding *layer)
 
 // Layer Normalization
 int LayerNorm_Init(LayerNorm *layer, size_t normalized_dim, float epsilon) {
-	if(Parameter_Init(&layer->gamma, 1, normalized_dim)
-		+ Parameter_Init(&layer->beta, 1, normalized_dim) != 0)
+	if(Parameter_Init(&layer->gamma, 1, normalized_dim) + Parameter_Init(&layer->beta, 1, normalized_dim) != 0)
 	{
 		LayerNorm_Free(layer);
 		return -1;
 	}
 
-	for(size_t i = 0; i < normalized_dim; i++)
+	for (size_t i = 0; i < normalized_dim; i++)
 	{
 		layer->gamma.value[i] = 1;
 	}
@@ -353,15 +312,18 @@ int LayerNorm_Init(LayerNorm *layer, size_t normalized_dim, float epsilon) {
 }
 
 void LayerNorm_Forward(const LayerNorm *layer, const Tensor *input, Tensor *output) {
+	
 	LayerNorm_Normalize(input, output, layer->epsilon);
 
 	size_t dim = layer->gamma.cols;
 	size_t num_vectors = input->size / dim;
 
-	for(size_t i = 0; i < num_vectors; i++) {
+	for(size_t i = 0; i < num_vectors; i++) 
+	{
 		size_t offset = i * dim;
 
-		for(size_t j = 0; j < dim; j++) {
+		for(size_t j = 0; j < dim; j++) 
+		{
 			output->data[offset + j] = output->data[offset + j] * layer->gamma.value[j] + layer->beta.value[j];
 		}
 	}
@@ -405,8 +367,8 @@ void LayerNorm_Backward(LayerNorm *layer, const Tensor *input, const Tensor *gra
             float g = grad_output->data[offset + j];
             float q = g * layer->gamma.value[j];
 
-            layer->gamma.grad[j] += g * x_hat;
-            layer->beta.grad[j] += g;
+            layer->gamma.gradient[j] += g * x_hat;
+            layer->beta.gradient[j] += g;
 
             sum_q += q;
             sum_q_x_hat += q * x_hat;
@@ -442,4 +404,47 @@ void Residual_Backward(const Tensor *grad_output, Tensor *grad_input, Tensor *gr
 
     memcpy(grad_input->data, grad_output->data, bytes);
     memcpy(grad_layer_output->data, grad_output->data, bytes);
+}
+
+int FeedForward_Init(FeedForward *layer, size_t embedding_dim, size_t feedforward_dim)
+{
+	Linear_Init(&layer->first_layer, embedding_dim, feedforward_dim);
+	Linear_Init(&layer->second_layer, feedforward_dim, embedding_dim);
+	return 0;
+}
+
+void FeedForward_Forward(const FeedForward *layer, const Tensor *input, Tensor *hidden, Tensor *activated, Tensor *output)
+{
+	Linear_Forward(&layer->first_layer, input, hidden);
+	GELU(hidden, activated);
+	Linear_Forward(&layer->second_layer, activated, output);
+}
+
+void FeedForward_Backward(FeedForward *layer, const Tensor *input, const Tensor *hidden, const Tensor *grad_output, Tensor *grad_input)
+{
+	size_t activated_shape[4] = {
+		hidden->shape[0], hidden->shape[1], hidden->shape[2], hidden->shape[3]
+	};
+	size_t activated_strides[4] = {
+		hidden->strides[0], hidden->strides[1], hidden->strides[2], hidden->strides[3]
+	};
+
+	Tensor *activated = Tensor_Create(activated_shape, activated_strides);
+	Tensor *grad_activated = Tensor_Create(activated_shape, activated_strides);
+	Tensor *grad_hidden = Tensor_Create(activated_shape, activated_strides);
+
+	GELU(hidden, activated);
+	Linear_Backward(&layer->second_layer, activated, grad_output, grad_activated);
+	GELU_Backward(hidden, grad_activated, grad_hidden);
+	Linear_Backward(&layer->first_layer, input, grad_hidden, grad_input);
+
+	Tensor_Free(activated);
+	Tensor_Free(grad_activated);
+	Tensor_Free(grad_hidden);
+}
+
+void FeedForward_Free(FeedForward *layer)
+{
+	Linear_Free(&layer->first_layer);
+	Linear_Free(&layer->second_layer);
 }

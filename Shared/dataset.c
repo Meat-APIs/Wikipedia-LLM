@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-Dataset *Dataset_Load(const char *directory)
+Dataset *Dataset_Load(const char *directory, const Tokenizer *tokenizer)
 {
     DIR *dir = opendir(directory);
     Dataset *dataset;
@@ -16,9 +16,11 @@ Dataset *Dataset_Load(const char *directory)
 
     while ((entry = readdir(dir)) != NULL) {
         size_t path_size;
-        size_t file_start;
         size_t file_size;
         char *path;
+        char *text;
+        Token *tokens;
+        size_t token_count;
         FILE *file;
 
         if (entry->d_name[0] == '.')
@@ -36,47 +38,31 @@ Dataset *Dataset_Load(const char *directory)
         file_size = (size_t) ftell(file);
         rewind(file);
 
-        if (dataset->size + file_size + EOS_MARKER_LEN + 3 > MAX_DATASET_MEMORY) {
-            fclose(file);
-            break;
-        }
-
-        dataset->data = realloc(dataset->data, dataset->size + file_size + EOS_MARKER_LEN + 3);
-        file_start = dataset->size;
-        fread(dataset->data + dataset->size, 1, file_size, file);
-        dataset->size += file_size;
+        text = malloc(file_size);
+        fread(text, 1, file_size, file);
         fclose(file);
 
-        if (dataset->size >= EOS_MARKER_LEN &&
-            strncmp(dataset->data + dataset->size - EOS_MARKER_LEN,
-            EOS_MARKER, EOS_MARKER_LEN) == 0) 
-        {
-            dataset->data[dataset->size++] = '\n';
-        }
-        else if (dataset->size < EOS_MARKER_LEN + 1 ||
-            strncmp(dataset->data + dataset->size - EOS_MARKER_LEN - 1,
-            EOS_MARKER, EOS_MARKER_LEN) != 0 ||
-            dataset->data[dataset->size - 1] != '\n')
-        {
-            if (dataset->size > file_start && dataset->data[dataset->size - 1] != '\n')
-                dataset->data[dataset->size++] = '\n';
+        tokens = malloc(file_size * sizeof(Token));
+        token_count = Tokenizer_Encode(tokenizer, text, file_size, tokens);
+        free(text);
 
-            memcpy(dataset->data + dataset->size, EOS_MARKER, EOS_MARKER_LEN);
-            dataset->size += EOS_MARKER_LEN;
-            dataset->data[dataset->size++] = '\n';
-        }
+        dataset->tokens = realloc(dataset->tokens, (dataset->token_count + token_count) * sizeof(Token));
+        memcpy(dataset->tokens + dataset->token_count, tokens, token_count * sizeof(Token));
+        dataset->token_count += token_count;
+        free(tokens);
 
-        for (size_t index = file_start; index + EOS_MARKER_LEN < dataset->size; index++) {
-            if ((index == 0 || dataset->data[index - 1] == '\n') &&
-                strncmp(dataset->data + index, EOS_MARKER,
-                        EOS_MARKER_LEN) == 0 &&
-                dataset->data[index + EOS_MARKER_LEN] == '\n') 
-            {
+        for (size_t index = dataset->token_count - token_count; index < dataset->token_count; index++)
+        {
+            if (dataset->tokens[index] == tokenizer->eos_token)
                 dataset->document_count++;
-            }
         }
 
-        dataset->data[dataset->size] = '\0';
+        if (token_count > 0 && dataset->tokens[dataset->token_count - 1] != tokenizer->eos_token)
+        {
+            dataset->tokens = realloc(dataset->tokens, (dataset->token_count + 1) * sizeof(Token));
+            dataset->tokens[dataset->token_count++] = tokenizer->eos_token;
+            dataset->document_count++;
+        }
     }
 
     closedir(dir);
@@ -85,18 +71,40 @@ Dataset *Dataset_Load(const char *directory)
 
 void Dataset_Free(Dataset *dataset)
 {
-    free(dataset->data);
+    free(dataset->tokens);
     free(dataset);
 }
 
-char *Dataset_Get_Batch(Dataset *dataset, size_t size)
+DatasetBatch *DatasetBatch_Create(size_t batch_size, size_t context_length)
 {
-    char *batch;
+    DatasetBatch *batch = malloc(sizeof(DatasetBatch));
+    size_t token_count = batch_size * context_length;
 
-    batch = dataset->data + dataset->position;
-    dataset->position += size;
-    if (dataset->position > dataset->size)
-        dataset->position = dataset->size;
+    batch->inputs = malloc(token_count * sizeof(Token));
+    batch->targets = malloc(token_count * sizeof(Token));
+    batch->batch_size = batch_size;
+    batch->context_length = context_length;
 
     return batch;
+}
+
+void DatasetBatch_Free(DatasetBatch *batch)
+{
+    free(batch->inputs);
+    free(batch->targets);
+    free(batch);
+}
+
+void Dataset_Get_Batch(Dataset *dataset, DatasetBatch *batch)
+{
+    size_t token_count = batch->batch_size * batch->context_length;
+
+    for (size_t index = 0; index < token_count; index++)
+    {
+        size_t input_position = (dataset->position + index) % (dataset->token_count - 1);
+        batch->inputs[index] = dataset->tokens[input_position];
+        batch->targets[index] = dataset->tokens[input_position + 1];
+    }
+
+    dataset->position = (dataset->position + token_count) % (dataset->token_count - 1);
 }

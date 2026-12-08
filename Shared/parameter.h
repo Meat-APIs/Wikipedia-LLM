@@ -11,7 +11,7 @@ typedef struct {
     float *second_moment;
 } Parameter;
 
-Parameter *Parameter_Init(size_t rows, size_t cols);
-void Parameter_Randomize(Parameter *parameter);
+int Parameter_Init(Parameter *parameter, size_t rows, size_t cols);
+void Parameter_Randomize(Parameter *parameter, float min, float max);
 void Parameter_Zero_Gradient(Parameter *parameter);
 void Parameter_Free(Parameter *parameter);

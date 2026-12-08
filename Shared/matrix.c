@@ -26,7 +26,7 @@ Matrix *Matrix_Add(Matrix *a, Matrix *b)
 {
     Matrix *result = Matrix_Create(a->rows, a->cols);
     
-    for (int i = 0; i < a->rows * a->cols; i++)
+    for (size_t i = 0; i < a->rows * a->cols; i++)
         result->data[i] = a->data[i] + b->data[i];
     
     return result;
@@ -36,11 +36,11 @@ Matrix *Matrix_Multiply(Matrix *a, Matrix *b)
 {
     Matrix *result = Matrix_Create(a->rows, b->cols);
 
-    for (int i = 0; i < a->rows; i++)
+    for (size_t i = 0; i < a->rows; i++)
     {
-        for (int j = 0; j < b->cols; j++)
+        for (size_t j = 0; j < b->cols; j++)
         {
-            for (int k = 0; k < a->cols; k++)
+            for (size_t k = 0; k < a->cols; k++)
             {
                 result->data[i * result->cols + j] += 
                     a->data[i * a->cols + k] *
@@ -57,9 +57,9 @@ Matrix *Matrix_Transpose(Matrix *a)
 {
     Matrix *result = Matrix_Create(a->cols, a->rows);
 
-    for (int i = 0; i < a->rows; i++)
+    for (size_t i = 0; i < a->rows; i++)
     {
-        for (int j = 0; j < a->cols; j++)
+        for (size_t j = 0; j < a->cols; j++)
         {
             result->data[j * result->cols + i] =
                 a->data[i * a->cols + j];

@@ -3,20 +3,32 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "tokenizer.h"
+
 #define PARTIAL_PARSED_DIRECTORY "../Training/Parsed/Partial"
 #define FULL_PARSED_DIRECTORY "../Training/Parsed/Full"
 
-#define MAX_DATASET_MEMORY UINT64_C(4294967296)
-
 typedef struct
 {
-    char *data;
+    Token *tokens;
     size_t document_count;
-    size_t size;
+    size_t token_count;
     size_t position;
 } Dataset;
 
-Dataset *Dataset_Load(const char *directory);
+typedef struct
+{
+    Token *inputs;
+    Token *targets;
+    size_t batch_size;
+    size_t context_length;
+} DatasetBatch;
+
+Dataset *Dataset_Load(const char *directory, const Tokenizer *tokenizer);
 void Dataset_Free(Dataset *dataset);
-char *Dataset_Get_Batch(Dataset *dataset, size_t size);
+
+DatasetBatch *DatasetBatch_Create(size_t batch_size, size_t context_length);
+void DatasetBatch_Free(DatasetBatch *batch);
+
+void Dataset_Get_Batch(Dataset *dataset, DatasetBatch *batch);
 

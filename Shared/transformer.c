@@ -13,9 +13,9 @@ static Matrix *Attention_Extract_Head(const Tensor *tensor, size_t batch, size_t
 	
 	Matrix *output = Matrix_Create(seq_len, head_cols);
 
-	for(size_t i = 0; i < seq_len; i++) {
-		size_t offset = batch * seq_len * embedding_dim + head * head_cols + i * embedding_dim;
-
+	for(size_t i = 0; i < seq_len; i++) 
+    {
+        size_t offset = batch * seq_len * embedding_dim + head * head_cols + i * embedding_dim;
 		memcpy(output->data + i * head_cols, tensor->data + offset, head_cols * sizeof(float));
 	}
 
@@ -28,9 +28,9 @@ static void Attention_Insert_Head(Tensor *tensor, Matrix *matrix, size_t batch, 
 	size_t embedding_dim = tensor->shape[2];
 	size_t head_cols = embedding_dim / num_heads;
 	
-	for(size_t i = 0; i < seq_len; i++) {
+	for(size_t i = 0; i < seq_len; i++) 
+    {
 		size_t offset = batch * seq_len * embedding_dim + head * head_cols + i * embedding_dim;
-
 		memcpy(tensor->data + offset, matrix->data + i * head_cols, head_cols * sizeof(float));
 	}
 }
@@ -54,14 +54,13 @@ static Tensor Matrix_Tensor_View(const Matrix *matrix) {
 		2,
 		matrix->rows * matrix->cols
 	};
+
 	return out;
 }
 
 int Attention_Init(Attention *layer, size_t embedding_dim, size_t num_heads)
 {
-	if (num_heads == 0 ||
-		embedding_dim == 0 ||
-		embedding_dim % num_heads != 0)
+	if (num_heads == 0 || embedding_dim == 0 || embedding_dim % num_heads != 0)
 	{
 		return -1;
 	}
@@ -130,11 +129,7 @@ void Attention_Forward(const Attention *layer, const Tensor *input, Tensor *outp
 
 			// cache probabilities for backwards pass
 			size_t prob_offset = (batch_num * H + head_num) * T * T;
-			memcpy(
-				cache->probabilities->data + prob_offset,
-				score->data,
-				T * T * sizeof(float)
-			);
+			memcpy(cache->probabilities->data + prob_offset, score->data, T * T * sizeof(float));
 
 			// Multiply by V
 			Matrix *context = Matrix_Multiply(score, value);
@@ -285,4 +280,112 @@ void AttentionCache_Free(AttentionCache *cache)
     Tensor_Free(cache->value);
     Tensor_Free(cache->probabilities);
     Tensor_Free(cache->context);
+}
+
+int TransformerBlock_Init(TransformerBlock *block, size_t embedding_dim, size_t num_heads, size_t feedforward_dim)
+{
+    LayerNorm_Init(&block->attention_norm, embedding_dim, 1e-5f);
+    Attention_Init(&block->attention, embedding_dim, num_heads);
+    LayerNorm_Init(&block->feedforward_norm, embedding_dim, 1e-5f);
+    FeedForward_Init(&block->feedforward, embedding_dim, feedforward_dim);
+    return 0;
+}
+
+void TransformerBlock_Forward(const TransformerBlock *block, const Tensor *input, Tensor *output, TransformerBlockCache *cache)
+{
+    LayerNorm_Forward(&block->attention_norm, input, cache->attention_normalized);
+    Attention_Forward(&block->attention, cache->attention_normalized, cache->attention_output, &cache->attention);
+    Residual_Add(input, cache->attention_output, cache->attention_residual);
+
+    LayerNorm_Forward(&block->feedforward_norm, cache->attention_residual, cache->feedforward_normalized);
+    FeedForward_Forward(&block->feedforward, cache->feedforward_normalized, cache->feedforward_hidden, cache->feedforward_activated, cache->feedforward_output);
+    Residual_Add(cache->attention_residual, cache->feedforward_output, output);
+}
+
+void TransformerBlock_Backward(TransformerBlock *block, const Tensor *input, const Tensor *grad_output, Tensor *grad_input, const TransformerBlockCache *cache)
+{
+    size_t shape[4] = {
+        input->shape[0], input->shape[1], input->shape[2], input->shape[3]
+    };
+    size_t strides[4] = {
+        input->strides[0], input->strides[1],
+        input->strides[2], input->strides[3]
+    };
+
+    Tensor *grad_attention_residual = Tensor_Create(shape, strides);
+    Tensor *grad_feedforward_output = Tensor_Create(shape, strides);
+    Tensor *grad_feedforward_normalized = Tensor_Create(shape, strides);
+    Tensor *grad_feedforward_residual = Tensor_Create(shape, strides);
+    Tensor *grad_attention_normalized = Tensor_Create(shape, strides);
+    Tensor *grad_attention_input = Tensor_Create(shape, strides);
+
+    Residual_Backward(grad_output, grad_attention_residual, grad_feedforward_output);
+    FeedForward_Backward(&block->feedforward, cache->feedforward_normalized, cache->feedforward_hidden, grad_feedforward_output, grad_feedforward_normalized);
+    LayerNorm_Backward(&block->feedforward_norm, cache->attention_residual, grad_feedforward_normalized, grad_feedforward_residual);
+
+    for (size_t index = 0; index < input->size; index++)
+    {
+        grad_attention_residual->data[index] += grad_feedforward_residual->data[index];
+    }
+
+    Attention_Backward(&block->attention, cache->attention_normalized, grad_attention_residual, grad_attention_normalized, &cache->attention);
+    LayerNorm_Backward(&block->attention_norm, input, grad_attention_normalized, grad_attention_input);
+
+    for (size_t index = 0; index < input->size; index++)
+    {
+        grad_input->data[index] = grad_attention_residual->data[index] + grad_attention_input->data[index];
+    }
+
+    Tensor_Free(grad_attention_residual);
+    Tensor_Free(grad_feedforward_output);
+    Tensor_Free(grad_feedforward_normalized);
+    Tensor_Free(grad_feedforward_residual);
+    Tensor_Free(grad_attention_normalized);
+    Tensor_Free(grad_attention_input);
+}
+
+void TransformerBlock_Free(TransformerBlock *block)
+{
+    LayerNorm_Free(&block->attention_norm);
+    Attention_Free(&block->attention);
+    LayerNorm_Free(&block->feedforward_norm);
+    FeedForward_Free(&block->feedforward);
+}
+
+void TransformerBlockCache_Init(TransformerBlockCache *cache, size_t batch_size, size_t sequence_length, size_t embedding_dim, size_t num_heads, size_t feedforward_dim)
+{
+    size_t shape[4] = {batch_size, sequence_length, embedding_dim, 0};
+    size_t strides[4] = {
+        sequence_length * embedding_dim, embedding_dim, 1, 0
+    };
+    size_t hidden_shape[4] = {
+        batch_size, sequence_length, feedforward_dim, 0
+    };
+    size_t hidden_strides[4] = {
+        sequence_length * feedforward_dim, feedforward_dim, 1, 0
+    };
+
+    cache->attention_normalized = Tensor_Create(shape, strides);
+    cache->attention_output = Tensor_Create(shape, strides);
+    cache->attention_residual = Tensor_Create(shape, strides);
+    cache->feedforward_normalized = Tensor_Create(shape, strides);
+    cache->feedforward_hidden = Tensor_Create(hidden_shape, hidden_strides);
+    cache->feedforward_activated = Tensor_Create(hidden_shape, hidden_strides);
+    cache->feedforward_output = Tensor_Create(shape, strides);
+    cache->output = Tensor_Create(shape, strides);
+
+    AttentionCache_Init(&cache->attention, batch_size, sequence_length, embedding_dim, num_heads);
+}
+
+void TransformerBlockCache_Free(TransformerBlockCache *cache)
+{
+    Tensor_Free(cache->attention_normalized);
+    Tensor_Free(cache->attention_output);
+    Tensor_Free(cache->attention_residual);
+    Tensor_Free(cache->feedforward_normalized);
+    Tensor_Free(cache->feedforward_hidden);
+    Tensor_Free(cache->feedforward_activated);
+    Tensor_Free(cache->feedforward_output);
+    Tensor_Free(cache->output);
+    AttentionCache_Free(&cache->attention);
 }

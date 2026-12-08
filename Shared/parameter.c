@@ -1,11 +1,10 @@
 #include "parameter.h"
 
 #include <stdlib.h>
-#include "string.h"
+#include <string.h>
 
-Parameter *Parameter_Init(size_t rows, size_t cols)
+int Parameter_Init(Parameter *parameter, size_t rows, size_t cols)
 {
-    Parameter *parameter = malloc(sizeof(Parameter));
     parameter->rows = rows;
     parameter->cols = cols;
 
@@ -15,14 +14,14 @@ Parameter *Parameter_Init(size_t rows, size_t cols)
     parameter->first_moment = calloc(size, sizeof(float));
     parameter->second_moment = calloc(size, sizeof(float));
 
-    return parameter;
+    return 0;
 }
 
-void Parameter_Randomize(Parameter *parameter)
+void Parameter_Randomize(Parameter *parameter, float min, float max)
 {
-    for (int i = 0; i < parameter->rows * parameter->cols; i++)
+    for (size_t i = 0; i < parameter->rows * parameter->cols; i++)
     {
-        parameter->value[i] = ((float)rand() / RAND_MAX) * 2.0f - 1.0f;
+        parameter->value[i] = min + ((float)rand() / (float)RAND_MAX) * (max - min);
     }
 }
 

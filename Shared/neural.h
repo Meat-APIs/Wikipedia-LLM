@@ -4,6 +4,8 @@
 #include <stdint.h>
 
 #include "tensor.h"
+#include "tokenizer.h"
+#include "parameter.h"
 
 // Neural Network Math and Activation Functions
 void Seed_Random(unsigned seed);
@@ -17,24 +19,8 @@ void GELU_Backward(const Tensor *input, const Tensor *grad_output, Tensor *grad_
 
 void LayerNorm_Normalize(const Tensor *input, Tensor *output, float epsilon);
 
-float Cross_Entropy_Forward(const Tensor *logits, const uint32_t *targets, size_t num_targets);
-void Cross_Entropy_Backward(const Tensor *logits, const uint32_t *targets, size_t num_targets, Tensor *grad_logits);
-
-// Parameter
-typedef struct 
-{
-	size_t rows;
-	size_t cols;
-	float *value;
-	float *grad;
-	float *first_moment;
-	float *second_moment;
-} Parameter;
-
-int Parameter_Init (Parameter *param, size_t rows, size_t cols);
-void Parameter_Randomize(Parameter *param, float min, float max);
-void Parameter_Zero_Grad(Parameter *param);
-void Parameter_Free(Parameter *param);
+float Cross_Entropy_Forward(const Tensor *logits, const Token *targets, size_t num_targets);
+void Cross_Entropy_Backward(const Tensor *logits, const Token *targets, size_t num_targets, Tensor *grad_logits);
 
 // Linear Layer
 typedef struct
@@ -55,8 +41,8 @@ typedef struct
 } Embedding;
 
 int Embedding_Init(Embedding *layer, size_t vocab_size, size_t embedding_dim);
-void Embedding_Forward(const Embedding *layer, const uint32_t *token_ids, size_t num_tokens, Tensor *output);
-void Embedding_Backward(Embedding *layer, const uint32_t *token_ids, size_t num_tokens, const Tensor *grad_output);
+void Embedding_Forward(const Embedding *layer, const Token *token_ids, size_t num_tokens, Tensor *output);
+void Embedding_Backward(Embedding *layer, const Token *token_ids, size_t num_tokens, const Tensor *grad_output);
 void Embedding_Free(Embedding *layer);
 
 // Layer Normalization
@@ -84,3 +70,14 @@ void Residual_Backward(
     Tensor *grad_input,
     Tensor *grad_layer_output
 );
+
+typedef struct
+{
+    Linear first_layer;
+    Linear second_layer;
+} FeedForward;
+
+int FeedForward_Init(FeedForward *layer, size_t embedding_dim, size_t feedforward_dim);
+void FeedForward_Forward(const FeedForward *layer, const Tensor *input, Tensor *hidden, Tensor *activated, Tensor *output);
+void FeedForward_Backward(FeedForward *layer, const Tensor *input, const Tensor *hidden, const Tensor *grad_output, Tensor *grad_input);
+void FeedForward_Free(FeedForward *layer);

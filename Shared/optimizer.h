@@ -1,0 +1,18 @@
+#pragma once
+
+#include <stddef.h>
+
+#include "model.h"
+
+typedef struct
+{
+    float learning_rate;
+    float beta1;
+    float beta2;
+    float epsilon;
+    float weight_decay;
+    size_t timestep;
+} AdamW;
+
+void AdamW_Init(AdamW *optimizer, float learning_rate, float weight_decay);
+void AdamW_Step(AdamW *optimizer, Model *model);

@@ -1,5 +1,6 @@
 #include "tokenizer.h"
 
+#include <stdio.h>
 #include <string.h>
 
 void Tokenizer_Init(Tokenizer *tokenizer)
@@ -8,7 +9,7 @@ void Tokenizer_Init(Tokenizer *tokenizer)
 	tokenizer->eos_token = 256;
 }
 
-size_t Tokenizer_Encode(const Tokenizer *tokenizer, const char *text, size_t text_len, uint32_t *tokens)
+size_t Tokenizer_Encode(const Tokenizer *tokenizer, const char *text, size_t text_len, Token *tokens)
 {
 	size_t i = 0;
 	size_t count = 0;
@@ -31,17 +32,20 @@ size_t Tokenizer_Encode(const Tokenizer *tokenizer, const char *text, size_t tex
 }
 
 
-size_t Tokenizer_Decode(const Tokenizer *tokenizer, const uint32_t *tokens, size_t num_tokens, char *text)
+size_t Tokenizer_Decode(const Tokenizer *tokenizer, const Token *tokens, size_t num_tokens, char *text)
 {
 	size_t count = 0;
 	for(size_t i = 0; i < num_tokens; i++)
 	{
 		if(tokens[i] == tokenizer->eos_token)
 		{
-			continue;
+			memcpy(text + count, EOS_MARKER, EOS_MARKER_LEN);
+			count += EOS_MARKER_LEN;
 		}
-		
-		((unsigned char*)text)[count++] = (unsigned char)tokens[i];
+		else
+		{
+			((unsigned char*)text)[count++] = (unsigned char)tokens[i];
+		}
 	}
 
 	text[count] = '\0';
@@ -65,13 +69,18 @@ int Tokenizer_Save(const Tokenizer *tokenizer, const char *filename)
 
 int Tokenizer_Load(Tokenizer *tokenizer, const char *filename)
 {
+    unsigned int eos_token;
     FILE *file = fopen(filename, "r");
     if (!file)
         return -1;
 
-    int result = fscanf(file, "%zu %u", &tokenizer->vocab_size, &tokenizer->eos_token);
+    int result = fscanf(file, "%zu %u", &tokenizer->vocab_size, &eos_token);
 
     fclose(file);
 
+    if (result != 2 || eos_token > UINT16_MAX || tokenizer->vocab_size > UINT16_MAX + 1U)
+        return -1;
+
+    tokenizer->eos_token = (Token)eos_token;
     return 0;
 }
