@@ -36,5 +36,4 @@ void Parameter_Free(Parameter *parameter)
     free(parameter->gradient);
     free(parameter->first_moment);
     free(parameter->second_moment);
-    free(parameter);
 }
