@@ -21,7 +21,11 @@ cudaError_t Tensor_Init_CUDA(Tensor *tensor, const size_t shape[4], const size_t
 	if(result != cudaSuccess)
 		return result;
 
-	return cudaMemset(tensor->data, 0, tensor->size * sizeof(float));
+	result = cudaMemset(tensor->data, 0, tensor->size * sizeof(float));
+	if(result != cudaSuccess)
+		Tensor_Free_CUDA(tensor);
+
+	return result;
 }
 
 cudaError_t Tensor_Free_CUDA(Tensor *tensor)

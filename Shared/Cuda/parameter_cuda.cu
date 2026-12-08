@@ -1,7 +1,6 @@
 #include <cuda_runtime.h>
 #include <stddef.h>
 #include <stdlib.h>
-#include <string.h>
 
 #include "parameter_cuda.h"
 #include "cuda_common.h"

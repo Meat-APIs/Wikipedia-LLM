@@ -5,12 +5,12 @@
 #include "matrix.h"
 #include "cuda_common.h"
 
-cudaError_t Matrix_Init_CUDA(Matrix *mat, int rows, int cols)
+cudaError_t Matrix_Init_CUDA(Matrix *mat, size_t rows, size_t cols)
 {
 	mat->rows = rows;
 	mat->cols = cols;
 
-	return cudaMalloc((void **)&mat->data, rows * cols * sizeof(float));
+	return cudaMalloc((void **)&mat->data, (size_t)rows * cols * sizeof(float));
 }
 
 cudaError_t Matrix_Free_CUDA(Matrix *mat) {
@@ -78,7 +78,7 @@ cudaError_t Matrix_Add_CUDA(const Matrix *a, const Matrix *b, Matrix *out)
 
 // a = n * k
 // b = k * m
-__global__ void Matrix_Multiply_Kernel(const float *a, const float *b, size_t n, size_t k, size_t m, float *out, int tile_width)
+__global__ void Matrix_Multiply_Kernel(const float *a, const float *b, size_t n, size_t k, size_t m, float *out, int tile_width, int transpose_a, int transpose_b, int accumulate)
 {
 	__shared__ float a_shared[MAX_TILE_WIDTH][MAX_TILE_WIDTH];
 	__shared__ float b_shared[MAX_TILE_WIDTH][MAX_TILE_WIDTH];
@@ -93,12 +93,12 @@ __global__ void Matrix_Multiply_Kernel(const float *a, const float *b, size_t n,
 		size_t a_col = i * tile_width + threadIdx.x;
 
 		if(row < n && a_col < k)
-			a_shared[threadIdx.y][threadIdx.x] = a[row * k + a_col];
+			a_shared[threadIdx.y][threadIdx.x] = transpose_a ? a[a_col * n + row] : a[row * k + a_col];
 		else
 			a_shared[threadIdx.y][threadIdx.x] = 0;
 
 		if(col < m && b_row < k)
-			b_shared[threadIdx.y][threadIdx.x] = b[b_row * m + col];
+			b_shared[threadIdx.y][threadIdx.x] = transpose_b ? b[col * k + b_row] : b[b_row * m + col];
 		else
 			b_shared[threadIdx.y][threadIdx.x] = 0;
 
@@ -113,19 +113,23 @@ __global__ void Matrix_Multiply_Kernel(const float *a, const float *b, size_t n,
 	}
 
 	if(row < n && col < m)
-		out[row * m + col] = sum;
+		if(accumulate)
+			out[row * m + col] += sum;	
+		else
+			out[row * m + col] = sum;
+			
 }
 
-cudaError_t Matrix_Multiply_CUDA(const Matrix *a, const Matrix *b, Matrix *out, int tile_width)
+cudaError_t Matrix_Multiply_CUDA(const Matrix *a, const Matrix *b, Matrix *out, int tile_width, int transpose_a, int transpose_b, int accumulate)
 {
-	size_t n = a->rows;
-	size_t k = a->cols;
-	size_t m = b->cols;
-
+	size_t n = transpose_a ? a->cols : a->rows;
+	size_t k = transpose_a ? a->rows : a->cols;
+	size_t m = transpose_b ? b->rows : b->cols;
+	
 	dim3 threads(tile_width, tile_width);
 	dim3 blocks((m + tile_width - 1) / tile_width, (n + tile_width - 1)/tile_width);
 
-	Matrix_Multiply_Kernel<<<blocks, threads>>>(a->data, b->data, n, k, m, out->data, tile_width);
+	Matrix_Multiply_Kernel<<<blocks, threads>>>(a->data, b->data, n, k, m, out->data, tile_width, transpose_a, transpose_b, accumulate);
 
 	return cudaGetLastError();
 }

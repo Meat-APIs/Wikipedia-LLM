@@ -188,7 +188,7 @@ void Cross_Entropy_Backward(const Tensor *logits, const Token *targets, size_t n
 // Linear Layer
 int Linear_Init(Linear *layer, size_t in_features, size_t out_features)
 {
-	if(Parameter_Init(&layer->weights, in_features, out_features)+ Parameter_Init(&layer->bias, 1, out_features) != 0)
+	if(Parameter_Init(&layer->weights, in_features, out_features) + Parameter_Init(&layer->bias, 1, out_features) != 0)
 	{
 		Linear_Free(layer);
 		return -1;

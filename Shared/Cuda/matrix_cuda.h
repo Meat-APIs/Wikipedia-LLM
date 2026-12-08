@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-	cudaError_t Matrix_Init_CUDA(Matrix *mat, int rows, int cols);
+	cudaError_t Matrix_Init_CUDA(Matrix *mat, size_t rows, size_t cols);
 
 	cudaError_t Matrix_Free_CUDA(Matrix *mat);
 
@@ -20,7 +20,7 @@ extern "C" {
 
 	cudaError_t Matrix_Add_CUDA(const Matrix *a, const Matrix *b, Matrix *out);
 
-	cudaError_t Matrix_Multiply_CUDA(const Matrix *a, const Matrix *b, Matrix *out, int tile_width);
+	cudaError_t Matrix_Multiply_CUDA(const Matrix *a, const Matrix *b, Matrix *out, int tile_width, int transpose_a, int transpose_b, int accumulate);
 
 #ifdef __cplusplus
 }
