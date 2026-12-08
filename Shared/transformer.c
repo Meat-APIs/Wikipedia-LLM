@@ -46,18 +46,6 @@ static void Attention_Causal_Mask(Matrix *scores)
     }
 }
 
-static Tensor Matrix_Tensor_View(const Matrix *matrix) {
-	Tensor out = {
-		matrix->data,
-		{matrix->rows, matrix->cols, 0, 0},
-		{matrix->row_stride, 1, 0, 0},
-		2,
-		matrix->rows * matrix->cols
-	};
-
-	return out;
-}
-
 int Attention_Init(Attention *layer, size_t embedding_dim, size_t num_heads)
 {
 	if (num_heads == 0 || embedding_dim == 0 || embedding_dim % num_heads != 0)

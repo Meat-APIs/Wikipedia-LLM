@@ -14,5 +14,13 @@ typedef struct
     size_t timestep;
 } AdamW;
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 void AdamW_Init(AdamW *optimizer, float learning_rate, float weight_decay);
 void AdamW_Step(AdamW *optimizer, Model *model);
+
+#ifdef __cplusplus
+}
+#endif

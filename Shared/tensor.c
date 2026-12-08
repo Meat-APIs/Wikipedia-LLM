@@ -59,7 +59,7 @@ size_t Tensor_Index(Tensor *tensor, size_t index[4])
 	return result;
 }
 
-static Tensor Matrix_Tensor_View(const Matrix *matrix) {
+Tensor Matrix_Tensor_View(const Matrix *matrix) {
 	Tensor out = {
 		matrix->data,
 		{matrix->rows, matrix->cols, 0, 0},

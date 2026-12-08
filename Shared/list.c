@@ -88,7 +88,7 @@ void List_Free(List *list)
 void List_Recount(List *list)
 {
     list->count = 0;
-    for (int i = 0; i < list->size; i++)
+    for (size_t i = 0; i < list->size; i++)
     {
         if (list->data[i] != NULL)
             list->count++;

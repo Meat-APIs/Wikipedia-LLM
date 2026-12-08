@@ -3,6 +3,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#include "matrix.h"
+
 typedef struct 
 {
     float * data;
@@ -11,6 +13,10 @@ typedef struct
     size_t rank;
     size_t size;
 } Tensor;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 Tensor *Tensor_Create(size_t shape[4], size_t stride[4]);
 
@@ -25,3 +31,7 @@ size_t Tensor_Index(Tensor *tensor, size_t index[4]);
 Tensor Matrix_Tensor_View(const Matrix *matrix);
 
 void Tensor_Free(Tensor *tensor);
+
+#ifdef __cplusplus
+}
+#endif

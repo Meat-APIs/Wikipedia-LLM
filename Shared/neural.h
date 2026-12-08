@@ -7,6 +7,10 @@
 #include "tokenizer.h"
 #include "parameter.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // Neural Network Math and Activation Functions
 void Seed_Random(unsigned seed);
 float Random_Float(float min, float max);
@@ -81,3 +85,7 @@ int FeedForward_Init(FeedForward *layer, size_t embedding_dim, size_t feedforwar
 void FeedForward_Forward(const FeedForward *layer, const Tensor *input, Tensor *hidden, Tensor *activated, Tensor *output);
 void FeedForward_Backward(FeedForward *layer, const Tensor *input, const Tensor *hidden, const Tensor *grad_output, Tensor *grad_input);
 void FeedForward_Free(FeedForward *layer);
+
+#ifdef __cplusplus
+}
+#endif

@@ -8,6 +8,10 @@
 #define PARTIAL_PARSED_DIRECTORY "../Training/Parsed/Partial"
 #define FULL_PARSED_DIRECTORY "../Training/Parsed/Full"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct
 {
     Token *tokens;
@@ -32,3 +36,6 @@ void DatasetBatch_Free(DatasetBatch *batch);
 
 void Dataset_Get_Batch(Dataset *dataset, DatasetBatch *batch);
 
+#ifdef __cplusplus
+}
+#endif

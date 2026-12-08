@@ -37,6 +37,10 @@ typedef struct
     Token *position_ids;
 } Model;
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 Model *Model_Create(const ModelConfiguration *config);
 void Model_Free(Model *model);
 
@@ -52,3 +56,7 @@ int Model_Save(const Model *model, const char *filename);
 int Model_Load(Model *model, const char *filename);
 
 size_t Model_Generate(Model *model, const Token *prompt, size_t prompt_length, Token *generated, size_t max_tokens);
+
+#ifdef __cplusplus
+}
+#endif
