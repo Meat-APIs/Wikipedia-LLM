@@ -31,7 +31,7 @@ static void Attention_Insert_Head(Tensor *tensor, Matrix *matrix, size_t batch, 
 	for(size_t i = 0; i < seq_len; i++) 
     {
 		size_t offset = batch * seq_len * embedding_dim + head * head_cols + i * embedding_dim;
-		memcpy(tensor->data + offset, matrix->data + i * head_cols, head_cols * sizeof(float));
+		memcpy(tensor->data + offset, matrix->data + i * matrix->row_stride, head_cols * sizeof(float));
 	}
 }
 
@@ -50,7 +50,7 @@ static Tensor Matrix_Tensor_View(const Matrix *matrix) {
 	Tensor out = {
 		matrix->data,
 		{matrix->rows, matrix->cols, 0, 0},
-		{matrix->cols, 1, 0, 0},
+		{matrix->row_stride, 1, 0, 0},
 		2,
 		matrix->rows * matrix->cols
 	};
@@ -192,6 +192,7 @@ void Attention_Backward(Attention *layer, const Tensor *input, const Tensor *gra
 			size_t prob_offset = (batch_num * H + head_num) * T * T;
 			Matrix prob = {
 				cache->probabilities->data + prob_offset,
+				T,
 				T,
 				T
 			};

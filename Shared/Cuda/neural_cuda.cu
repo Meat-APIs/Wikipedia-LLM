@@ -448,10 +448,10 @@ cudaError_t Linear_Forward_CUDA(const Linear *layer, const Tensor *input, Tensor
 	size_t out_features = layer->weights.cols;
 	size_t n = input->size / in_features;
 
-	Matrix X = {input->data, n, in_features};
-	Matrix W = {layer->weights.value, in_features, out_features};
+	Matrix X = {input->data, n, in_features, in_features};
+	Matrix W = {layer->weights.value, in_features, out_features, out_features};
 
-	Matrix Y = {output->data, n, out_features};
+	Matrix Y = {output->data, n, out_features, out_features};
 	
 	cudaError_t result = Matrix_Multiply_CUDA(&X, &W, &Y, 16, 0, 0, 0);
 	if(result != cudaSuccess)
@@ -502,12 +502,12 @@ cudaError_t Linear_Backward_CUDA(Linear *layer, const Tensor *input, const Tenso
 	size_t out_features = layer->weights.cols;
 	size_t n = input->size / in_features;
 
-	Matrix X = {input->data, n, in_features};
-	Matrix W = {layer->weights.value, in_features, out_features};
+	Matrix X = {input->data, n, in_features, in_features};
+	Matrix W = {layer->weights.value, in_features, out_features, out_features};
 	
-	Matrix dX = {grad_input->data, n, in_features};
-	Matrix dY = {grad_output->data, n, out_features};
-	Matrix dW = {layer->weights.gradient, in_features, out_features};
+	Matrix dX = {grad_input->data, n, in_features, in_features};
+	Matrix dY = {grad_output->data, n, out_features, out_features};
+	Matrix dW = {layer->weights.gradient, in_features, out_features, out_features};
 
 	cudaError_t result = Matrix_Multiply_CUDA(&dY, &W, &dX, 16, 0, 1, 0);
 	if(result != cudaSuccess)

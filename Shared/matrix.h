@@ -9,6 +9,7 @@ typedef struct
 
     size_t rows;
     size_t cols;
+	size_t row_stride;
 } Matrix;
 
 Matrix *Matrix_Create(size_t row, size_t cols);
