@@ -1,0 +1,273 @@
+#include "../Shared/dataset.h"
+#include "../Shared/model.h"
+#include "../Shared/optimizer.h"
+#include "../Shared/tokenizer.h"
+#include "../Shared/training.h"
+
+#include <mpi.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
+{
+    char prompt[4096];
+
+    printf("\nTraining finished\n");
+
+    while (1)
+    {
+        size_t prompt_length;
+        size_t token_count;
+        size_t generated_count;
+        Token input_tokens[4096];
+        Token generated_tokens[128];
+        char generated_text[2048];
+
+        printf("\n> ");
+        fflush(stdout);
+
+        if (fgets(prompt, sizeof(prompt), stdin) == NULL)
+            break;
+
+        prompt[strcspn(prompt, "\n")] = '\0';
+        if (prompt[0] == '\0')
+            break;
+
+        prompt_length = strlen(prompt);
+        token_count = Tokenizer_Encode(tokenizer, prompt, prompt_length, input_tokens);
+        generated_count = Model_Generate(model, input_tokens, token_count, generated_tokens, 1024);
+        Tokenizer_Decode(tokenizer, generated_tokens, generated_count, generated_text);
+
+        printf("%s%s\n", prompt, generated_text);
+    }
+}
+
+static int Prompt_Yes_No(const char *prompt)
+{
+    char answer[16];
+
+    while (1)
+    {
+        printf("%s [y/n]: ", prompt);
+        fflush(stdout);
+
+        if (fgets(answer, sizeof(answer), stdin) == NULL)
+            return 0;
+        if (answer[0] == 'y' || answer[0] == 'Y')
+            return 1;
+        if (answer[0] == 'n' || answer[0] == 'N')
+            return 0;
+
+        printf("Please enter y or n.\n");
+    }
+}
+
+static void Broadcast_Model(Model *model)
+{
+    for (size_t index = 0; index < Model_Parameter_Slots(model); index++)
+    {
+        Parameter *parameter = Model_Parameter_At(model, index);
+        int value_count = (int)(parameter->rows * parameter->cols);
+
+        MPI_Bcast(parameter->value, value_count, MPI_FLOAT, 0, MPI_COMM_WORLD);
+    }
+}
+
+static void Average_Gradients(Model *model, int world_size)
+{
+    for (size_t index = 0; index < Model_Parameter_Slots(model); index++)
+    {
+        Parameter *parameter = Model_Parameter_At(model, index);
+        size_t value_count = parameter->rows * parameter->cols;
+
+        MPI_Allreduce(MPI_IN_PLACE, parameter->gradient, (int)value_count, MPI_FLOAT, MPI_SUM, MPI_COMM_WORLD);
+
+        for (size_t value_index = 0; value_index < value_count; value_index++)
+            parameter->gradient[value_index] /= (float)world_size;
+    }
+}
+
+static void Training_Run_MPI(Model *model, Dataset *dataset, AdamW *optimizer, size_t steps, int rank, int world_size)
+{
+    size_t grad_shape[4] = {
+        model->config.batch_size,
+        model->config.context_length,
+        model->config.vocab_size,
+        0
+    };
+
+    size_t grad_strides[4] = {
+        model->config.context_length * model->config.vocab_size,
+        model->config.vocab_size,
+        1,
+        0
+    };
+
+    size_t batch_tokens = model->config.batch_size * model->config.context_length;
+    DatasetBatch *batch = DatasetBatch_Create(model->config.batch_size, model->config.context_length);
+    Tensor *grad_logits = Tensor_Create(grad_shape, grad_strides);
+
+    dataset->position = ((size_t)rank * batch_tokens) % (dataset->token_count - 1);
+
+    for (size_t step = 0; step < steps; step++)
+    {
+        float local_loss;
+        float global_loss;
+        size_t target_count = batch->batch_size * batch->context_length;
+        Tensor *logits;
+
+        Dataset_Get_Batch(dataset, batch);
+        dataset->position = (dataset->position + (size_t)(world_size - 1) * batch_tokens) % (dataset->token_count - 1);
+
+        logits = Model_Forward(model, batch->inputs);
+        local_loss = Cross_Entropy_Forward(logits, batch->targets, target_count);
+
+        Cross_Entropy_Backward(logits, batch->targets, target_count, grad_logits);
+        Model_Zero_Gradients(model);
+        Model_Backward(model, batch->inputs, grad_logits);
+
+        Average_Gradients(model, world_size);
+        MPI_Allreduce(&local_loss, &global_loss, 1, MPI_FLOAT, MPI_SUM, MPI_COMM_WORLD);
+        global_loss /= (float)world_size;
+
+        AdamW_Step(optimizer, model);
+
+        if (rank == 0)
+            printf("step %zu | loss %.6f\n", step + 1, global_loss);
+    }
+
+    Tensor_Free(grad_logits);
+    DatasetBatch_Free(batch);
+}
+
+int main(int argc, char **argv)
+{
+    ModelConfiguration config = {
+        .vocab_size = 257,
+        .context_length = 128,
+        .d_model = 128,
+        .num_layers = 6,
+        .num_heads = 8,
+        .d_ff = 4 * 128,
+        .batch_size = 4,    
+        .learning_rate = 3e-5f,
+        .weight_decay = 0.01f,
+        .max_steps = 3000
+    };
+    const char *directory = PARTIAL_PARSED_DIRECTORY;
+    size_t steps = config.max_steps;
+    Tokenizer tokenizer;
+    Dataset *dataset;
+    Model *model;
+    AdamW optimizer;
+    const char *checkpoint_filename = "project3.checkpoint";
+    int continue_training = 1;
+    int rank;
+    int world_size;
+    int success;
+
+    MPI_Init(&argc, &argv);
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &world_size);
+
+    if (argc > 1)
+        steps = (size_t)strtoul(argv[1], NULL, 10);
+    if (argc > 2)
+        directory = argv[2];
+    if (argc > 3)
+        checkpoint_filename = argv[3];
+
+    Tokenizer_Init(&tokenizer);
+    Seed_Random(455);
+
+    model = Model_Create(&config);
+    success = 1;
+
+    if (rank == 0)
+    {
+        FILE *checkpoint = fopen(checkpoint_filename, "rb");
+
+        if (checkpoint != NULL)
+        {
+            fclose(checkpoint);
+            if (Prompt_Yes_No("Load the existing checkpoint?"))
+            {
+                if (Model_Load(model, checkpoint_filename) != 0)
+                {
+                    fprintf(stderr, "Unable to load checkpoint: %s\n",
+                        checkpoint_filename);
+                    success = 0;
+                }
+                else
+                {
+                    printf("loaded checkpoint: %s\n", checkpoint_filename);
+                    continue_training =
+                        Prompt_Yes_No("Continue training from this checkpoint?");
+                }
+            }
+        }
+    }
+
+    MPI_Bcast(&success, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    if (!success)
+    {
+        Model_Free(model);
+        MPI_Finalize();
+        return 1;
+    }
+
+    MPI_Bcast(&continue_training, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    Broadcast_Model(model);
+
+    dataset = NULL;
+    if (continue_training)
+    {
+        dataset = Dataset_Load(directory, &tokenizer);
+        if (dataset == NULL || dataset->token_count < 2)
+        {
+            if (rank == 0)
+                fprintf(stderr, "Dataset directory contains no usable text: %s\n",
+                    directory);
+            Model_Free(model);
+            MPI_Finalize();
+            return 1;
+        }
+    }
+
+    AdamW_Init(&optimizer, config.learning_rate, config.weight_decay);
+
+    if (rank == 0)
+        printf("parameters: %zu\n", Model_Parameter_Count(model));
+    if (continue_training)
+    {
+        Training_Run_MPI(model, dataset, &optimizer, steps, rank, world_size);
+
+        success = 1;
+        if (rank == 0 && Model_Save(model, checkpoint_filename) != 0)
+        {
+            fprintf(stderr, "Unable to save checkpoint: %s\n", checkpoint_filename);
+            success = 0;
+        }
+        MPI_Bcast(&success, 1, MPI_INT, 0, MPI_COMM_WORLD);
+        if (!success)
+        {
+            Model_Free(model);
+            Dataset_Free(dataset);
+            MPI_Finalize();
+            return 1;
+        }
+        if (rank == 0)
+            printf("checkpoint: %s\n", checkpoint_filename);
+    }
+
+    if (rank == 0)
+        Prompt_Model(model, &tokenizer);
+
+    Model_Free(model);
+    if (dataset != NULL)
+        Dataset_Free(dataset);
+
+    MPI_Finalize();
+    return 0;
+}
