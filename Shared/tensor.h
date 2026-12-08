@@ -22,4 +22,6 @@ Tensor *Tensor_Copy(Tensor *tensor);
 
 size_t Tensor_Index(Tensor *tensor, size_t index[4]);
 
+Tensor Matrix_Tensor_View(const Matrix *matrix);
+
 void Tensor_Free(Tensor *tensor);
