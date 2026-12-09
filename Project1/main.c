@@ -3,6 +3,7 @@
 #include "../Shared/optimizer.h"
 #include "../Shared/tokenizer.h"
 #include "../Shared/training.h"
+#include "../Shared/model_config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +21,7 @@ static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
         size_t token_count;
         size_t generated_count;
         Token input_tokens[4096];
-        Token generated_tokens[128];
+        Token generated_tokens[GENERATION_MAX_TOKENS];
         char generated_text[2048];
 
         printf("\n> ");
@@ -37,7 +38,7 @@ static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
         token_count = Tokenizer_Encode(
             tokenizer, prompt, prompt_length, input_tokens);
         generated_count = Model_Generate(model, input_tokens, token_count,
-            generated_tokens, 1024);
+            generated_tokens, GENERATION_MAX_TOKENS);
         Tokenizer_Decode(tokenizer, generated_tokens, generated_count,
             generated_text);
 
@@ -67,18 +68,18 @@ static int Prompt_Yes_No(const char *prompt)
 
 int main(int argc, char **argv)
 {
-    ModelConfiguration config = {
-        .vocab_size = 257,
-        .context_length = 128,
-        .d_model = 128,
-        .num_layers = 6,
-        .num_heads = 8,
-        .d_ff = 4 * 128,
-        .batch_size = 4,    
-        .learning_rate = 3e-5f,
-        .weight_decay = 0.01f,
-        .max_steps = 3000
-    };
+	ModelConfiguration config = {
+		.vocab_size = MODEL_VOCAB_SIZE,
+		.context_length = MODEL_CONTEXT_LENGTH,
+		.d_model = MODEL_D_MODEL,
+		.num_layers = MODEL_NUM_LAYERS,
+		.num_heads = MODEL_NUM_HEADS,
+		.d_ff = MODEL_D_FF,
+		.batch_size = MODEL_BATCH_SIZE,
+		.learning_rate = MODEL_LEARNING_RATE,
+		.weight_decay = MODEL_WEIGHT_DECAY,
+		.max_steps = MODEL_MAX_STEPS
+	};
     const char *directory = PARTIAL_PARSED_DIRECTORY;
     size_t steps = config.max_steps;
     Tokenizer tokenizer;
@@ -96,7 +97,7 @@ int main(int argc, char **argv)
         checkpoint_filename = argv[3];
 
     Tokenizer_Init(&tokenizer);
-    Seed_Random(455);
+    Seed_Random(RANDOM_SEED);
 
     model = Model_Create(&config);
     FILE *checkpoint = fopen(checkpoint_filename, "rb");

@@ -21,7 +21,7 @@ static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
         size_t token_count;
         size_t generated_count;
         Token input_tokens[4096];
-        Token generated_tokens[128];
+        Token generated_tokens[GENERATION_MAX_TOKENS];
         char generated_text[2048];
 
         printf("\n> ");
@@ -38,7 +38,7 @@ static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
         token_count = Tokenizer_Encode(
             tokenizer, prompt, prompt_length, input_tokens);
         Model_Generate_CUDA(model, input_tokens, token_count,
-            generated_tokens, 1024, &generated_count);
+            generated_tokens, GENERATION_MAX_TOKENS, &generated_count);
         Tokenizer_Decode(tokenizer, generated_tokens, generated_count,
             generated_text);
 
@@ -68,18 +68,18 @@ static int Prompt_Yes_No(const char *prompt)
 
 int main(int argc, char **argv)
 {
-    ModelConfiguration config = {0};
-
-	config.vocab_size = 257;
-    config.context_length = 128;
-    config.d_model = 64;
-    config.num_layers = 2;
-    config.num_heads = 4;
-    config.d_ff = 4 * 64;
-    config.batch_size = 2;
-    config.learning_rate = 3e-4f;
-    config.weight_decay = 0.01f;
-    config.max_steps = 3000;
+	ModelConfiguration config = {
+		.vocab_size = MODEL_VOCAB_SIZE,
+		.context_length = MODEL_CONTEXT_LENGTH,
+		.d_model = MODEL_D_MODEL,
+		.num_layers = MODEL_NUM_LAYERS,
+		.num_heads = MODEL_NUM_HEADS,
+		.d_ff = MODEL_D_FF,
+		.batch_size = MODEL_BATCH_SIZE,
+		.learning_rate = MODEL_LEARNING_RATE,
+		.weight_decay = MODEL_WEIGHT_DECAY,
+		.max_steps = MODEL_MAX_STEPS
+	};
     
 	const char *directory = PARTIAL_PARSED_DIRECTORY;
     const char *checkpoint_filename = "project2.checkpoint";
@@ -129,7 +129,7 @@ int main(int argc, char **argv)
 	printf("prop.totalGlobalMem=%u\n", prop.totalGlobalMem);
 
     Tokenizer_Init(&tokenizer);
-    Seed_Random(455);
+    Seed_Random(RANDOM_SEED);
 
     Model_Create_CUDA(&model, &config);
 
