@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-void AdamW_Step_CUDA(AdamW *optimizer, Model *model);
+void AdamW_Step_CUDA(AdamW *optimizer, Model *model, float gradient_scale);
 
 #ifdef __cplusplus
 }

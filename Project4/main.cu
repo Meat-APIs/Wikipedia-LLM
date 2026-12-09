@@ -278,9 +278,9 @@ static void Verify_Replicated_Dataset(const Dataset *dataset)
 }
 
 static void Training_Run_MPI_CUDA(Model *model, Dataset *dataset, AdamW *optimizer,
-	float *reduction_buffer, size_t steps, int rank, int world_size, int sharded)
+	float *reduction_buffer, size_t steps, int rank, int world_size, int sharded, int print_steps)
 {
-	const size_t accumulation_steps = GRADIENT_ACCUMULATION_STEPS;
+	const size_t accumulation_steps = GRADIENT_ACCUMULATION_STEPS / (size_t)world_size;
 	size_t grad_shape[4] = {model->config.batch_size,
 		model->config.context_length, model->config.vocab_size, 0};
 	size_t grad_strides[4] = {model->config.context_length * model->config.vocab_size,
@@ -336,11 +336,11 @@ static void Training_Run_MPI_CUDA(Model *model, Dataset *dataset, AdamW *optimiz
 			Synchronize_Gradients(model, reduction_buffer, accumulated_loss,
 				steps_since_sync, world_size, &global_loss, &mpi_seconds);
 			sync_seconds += MPI_Wtime() - sync_start;
-			AdamW_Step_CUDA(optimizer, model);
+			AdamW_Step_CUDA(optimizer, model, 1.0f);
 			CUDA_CHECK(cudaGetLastError());
 			CUDA_CHECK(Model_Zero_Gradients_CUDA(model));
 			optimizer_steps++;
-			if(rank == 0)
+			if(rank == 0 && print_steps)
 				printf("steps %zu-%zu | loss %.6f\n", window_start + 1, step + 1, global_loss);
 			accumulated_loss = 0.0f;
 			steps_since_sync = 0;
@@ -390,23 +390,24 @@ int main(int argc, char **argv)
 	config.batch_size = MODEL_BATCH_SIZE;
 	config.learning_rate = MODEL_LEARNING_RATE;
 	config.weight_decay = MODEL_WEIGHT_DECAY;
-	config.max_steps = MODEL_MAX_STEPS / world_size;
+	config.max_steps = MODEL_MAX_STEPS;
 
 	const char *directory = PARTIAL_PARSED_DIRECTORY;
 	const char *checkpoint_filename = "project4.checkpoint";
 	size_t steps = config.max_steps;
-	int sharded = 0, share_gpu = 0, positional = 0;
+	int sharded = 0, share_gpu = 1, positional = 0;
 	int noninteractive = 0, resume = 0;
 	for(int i = 1; i < argc; i++)
 	{
 		if(strcmp(argv[i], "--sharded") == 0) sharded = 1;
 		else if(strcmp(argv[i], "--share-gpu") == 0) share_gpu = 1;
+		else if(strcmp(argv[i], "--exclusive-gpu") == 0) share_gpu = 0;
 		else if(strcmp(argv[i], "--noninteractive") == 0) noninteractive = 1;
 		else if(strcmp(argv[i], "--resume") == 0) resume = 1;
 		else if(strcmp(argv[i], "--help") == 0)
 		{
 			if(rank == 0)
-				printf("Usage: project4 [local_steps] [dataset_dir] [checkpoint] [--sharded] [--share-gpu] [--noninteractive] [--resume]\n");
+				printf("Usage: project4 [steps] [dataset_dir] [checkpoint] [--sharded] [--share-gpu] [--exclusive-gpu] [--noninteractive] [--resume]\n");
 			MPI_Finalize();
 			return 0;
 		}
@@ -417,7 +418,7 @@ int main(int argc, char **argv)
 			errno = 0;
 			unsigned long long value = strtoull(argv[i], &end, 10);
 			if(errno || end == argv[i] || *end != '\0' || value > SIZE_MAX)
-				Fail("Invalid local step count");
+				Fail("Invalid step count");
 			steps = (size_t)value;
 			positional++;
 		}
@@ -427,7 +428,9 @@ int main(int argc, char **argv)
 	}
 
 	if(config.num_heads == 0 || config.d_model % config.num_heads != 0 ||
-		config.batch_size == 0 || config.context_length == 0 || GRADIENT_ACCUMULATION_STEPS == 0)
+		config.batch_size == 0 || config.context_length == 0 ||
+		GRADIENT_ACCUMULATION_STEPS == 0 ||
+		GRADIENT_ACCUMULATION_STEPS % (size_t)world_size != 0)
 		Fail("Invalid model configuration");
 
 	Assign_GPU(rank, share_gpu);
@@ -469,7 +472,12 @@ int main(int argc, char **argv)
 		}
 	}
 	MPI_CHECK(MPI_Bcast(&continue_training, 1, MPI_INT, 0, MPI_COMM_WORLD));
-	if(continue_training && steps == 0) Fail("Training needs at least one local step");
+	if(continue_training && steps == 0) Fail("Training needs at least one step");
+	if(continue_training && steps % (size_t)world_size != 0)
+		Fail("Step count must be divisible by the MPI rank count");
+	if(continue_training && steps % GRADIENT_ACCUMULATION_STEPS != 0)
+		Fail("Step count must be divisible by the accumulation count");
+	size_t local_steps = steps / (size_t)world_size;
 	Broadcast_Model(model, reduction_buffer, rank);
 
 	Dataset *dataset = NULL;
@@ -493,12 +501,11 @@ int main(int argc, char **argv)
 	if(rank == 0)
 	{
 		printf("parameters: %zu\n", count);
-		printf("local steps: %zu | MPI ranks: %d | accumulation: %zu\n",
-			steps, world_size, (size_t)GRADIENT_ACCUMULATION_STEPS);
+		printf("steps: %zu | local steps: %zu | MPI ranks: %d | accumulation: %zu\n", steps, local_steps, world_size, (size_t)GRADIENT_ACCUMULATION_STEPS);
 	}
 	if(continue_training)
 	{
-		Training_Run_MPI_CUDA(model, dataset, &optimizer, reduction_buffer,	steps, rank, world_size, sharded);
+		Training_Run_MPI_CUDA(model, dataset, &optimizer, reduction_buffer, local_steps, rank, world_size, sharded, !noninteractive);
 		if(rank == 0)
 		{
 			if(Model_Save_CUDA(model, checkpoint_filename) != 0)

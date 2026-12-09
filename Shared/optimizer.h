@@ -19,7 +19,7 @@ extern "C" {
 #endif
 
 void AdamW_Init(AdamW *optimizer, float learning_rate, float weight_decay);
-void AdamW_Step(AdamW *optimizer, Model *model);
+void AdamW_Step(AdamW *optimizer, Model *model, float gradient_scale);
 
 #ifdef __cplusplus
 }

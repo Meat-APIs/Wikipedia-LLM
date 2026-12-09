@@ -88,13 +88,20 @@ int main(int argc, char **argv)
     AdamW optimizer;
     const char *checkpoint_filename = "project1.checkpoint";
     int continue_training = 1;
+    int noninteractive = argc > 1 && strcmp(argv[argc - 1], "--noninteractive") == 0;
+    int argument_count = argc - noninteractive;
 
-    if (argc > 1)
+    if (argument_count > 1)
         steps = (size_t)strtoul(argv[1], NULL, 10);
-    if (argc > 2)
+    if (argument_count > 2)
         directory = argv[2];
-    if (argc > 3)
+    if (argument_count > 3)
         checkpoint_filename = argv[3];
+    if (steps == 0 || steps % GRADIENT_ACCUMULATION_STEPS != 0)
+    {
+        fprintf(stderr, "Step count must be a positive multiple of %d\n", GRADIENT_ACCUMULATION_STEPS);
+        return 1;
+    }
 
     Tokenizer_Init(&tokenizer);
     Seed_Random(RANDOM_SEED);
@@ -104,18 +111,16 @@ int main(int argc, char **argv)
     if (checkpoint != NULL)
     {
         fclose(checkpoint);
-        if (Prompt_Yes_No("Load the existing checkpoint?"))
+        if (!noninteractive && Prompt_Yes_No("Load the existing checkpoint?"))
         {
             if (Model_Load(model, checkpoint_filename) != 0)
             {
-                fprintf(stderr, "Unable to load checkpoint: %s\n",
-                    checkpoint_filename);
+                fprintf(stderr, "Unable to load checkpoint: %s\n", checkpoint_filename);
                 Model_Free(model);
                 return 1;
             }
             printf("loaded checkpoint: %s\n", checkpoint_filename);
-            continue_training =
-                Prompt_Yes_No("Continue training from this checkpoint?");
+            continue_training = Prompt_Yes_No("Continue training from this checkpoint?");
         }
     }
 
@@ -143,7 +148,7 @@ int main(int argc, char **argv)
     printf("parameters: %zu\n", Model_Parameter_Count(model));
     if (continue_training)
     {
-        Training_Run(model, dataset, &optimizer, steps);
+        Training_Run(model, dataset, &optimizer, steps, !noninteractive);
         if (Model_Save(model, checkpoint_filename) != 0)
         {
             fprintf(stderr, "Unable to save checkpoint: %s\n", checkpoint_filename);
@@ -153,7 +158,8 @@ int main(int argc, char **argv)
         }
         printf("checkpoint: %s\n", checkpoint_filename);
     }
-    Prompt_Model(model, &tokenizer);
+    if (!noninteractive)
+        Prompt_Model(model, &tokenizer);
 
     Model_Free(model);
     if (dataset != NULL)

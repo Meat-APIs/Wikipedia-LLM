@@ -3,7 +3,7 @@ MPICXX = mpicxx
 NVCC = nvcc
 
 # Override for the installed GPU/toolkit, e.g. make ARCH=sm_90.
-ARCH ?= compute_90
+ARCH ?= sm_50
 CUDA_HOME ?= $(shell dirname "$$(dirname "$$(command -v $(NVCC))")")
 CUDA_INCLUDE ?= $(CUDA_HOME)/include
 CUDA_LIB ?= $(CUDA_HOME)/lib64

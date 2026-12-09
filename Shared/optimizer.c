@@ -12,7 +12,7 @@ void AdamW_Init(AdamW *optimizer, float learning_rate, float weight_decay)
     optimizer->timestep = 0;
 }
 
-void AdamW_Step(AdamW *optimizer, Model *model)
+void AdamW_Step(AdamW *optimizer, Model *model, float gradient_scale)
 {
     float bias1;
     float bias2;
@@ -28,7 +28,7 @@ void AdamW_Step(AdamW *optimizer, Model *model)
 
         for (size_t value_index = 0; value_index < value_count; value_index++)
         {
-            float gradient = parameter->gradient[value_index];
+            float gradient = parameter->gradient[value_index] * gradient_scale;
             float first = optimizer->beta1 * parameter->first_moment[value_index] + (1.0f - optimizer->beta1) * gradient;
             float second = optimizer->beta2 * parameter->second_moment[value_index] + (1.0f - optimizer->beta2) * gradient * gradient;
             float first_corrected = first / bias1;

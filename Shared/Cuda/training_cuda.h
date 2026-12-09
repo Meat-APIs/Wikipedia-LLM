@@ -11,9 +11,9 @@
 extern "C" {
 #endif
 
-cudaError_t Training_Step_CUDA(Model *model, DatasetBatch *batch, AdamW *optimizer, Tensor *grad_logits, Token *d_inputs, Token *d_targets, float *d_loss, float *loss);
+cudaError_t Training_Step_CUDA(Model *model, DatasetBatch *batch, AdamW *optimizer, Tensor *grad_logits, Token *d_inputs, Token *d_targets, float *d_loss, float *loss, int update_optimizer);
 
-cudaError_t Training_Run_CUDA(Model *model, Dataset *dataset, AdamW *optimizer, size_t steps);
+cudaError_t Training_Run_CUDA(Model *model, Dataset *dataset, AdamW *optimizer, size_t steps, int print_steps);
 
 #ifdef __cplusplus
 }

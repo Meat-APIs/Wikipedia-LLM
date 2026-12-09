@@ -1,0 +1,18 @@
+To compile and run the project you can either run make or benchmark.sh
+This will make it so that /Project1, /Project2, /Project3, /Project4 compiles and will be ran in a benchmark that shows time and throughput with the default behavior of 128 steps with 2 processes (Phase 1 can take some time).
+
+Running 
+./benchmark.sh [# of processes]
+will allow the MPI related projects to make their own processes
+Running 
+MPI_HOSTS=localhost,node2 ./benchmark.sh [# of processes]
+will use an existing cluster with a machine configured to be 192.168.50.2 with the hostname
+The host machine having their configured as node1 @ 192.168.50.1
+
+Each project can be ran on their own and support checkpointing from within their own directory.
+When no step count is provided, all projects default to 128 steps.
+
+./project1 [steps]
+./project2 [steps]
+mpirun -np 1 ./project3 [steps]
+mpirun -np 1 ./project4 [steps]

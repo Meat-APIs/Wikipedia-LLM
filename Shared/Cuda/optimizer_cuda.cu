@@ -17,12 +17,13 @@ __global__ void AdamW_Step_Kernel(
 	float epsilon,
 	float weight_decay,
 	float bias1,
-	float bias2
+	float bias2,
+	float gradient_scale
 ) {
 	size_t i = blockIdx.x * blockDim.x + threadIdx.x;
 
 	if(i < value_count) {
-		float g = gradient[i];
+		float g = gradient[i] * gradient_scale;
 		float first = beta1 * first_moment[i] + (1.0f - beta1) * g;
 		float second = beta2 * second_moment[i] + (1.0f - beta2) * g * g;
 
@@ -35,7 +36,7 @@ __global__ void AdamW_Step_Kernel(
 	}
 }
 
-void AdamW_Step_CUDA(AdamW *optimizer, Model *model)
+void AdamW_Step_CUDA(AdamW *optimizer, Model *model, float gradient_scale)
 {
 	float bias1;
     float bias2;
@@ -64,7 +65,8 @@ void AdamW_Step_CUDA(AdamW *optimizer, Model *model)
             optimizer->epsilon,
             optimizer->weight_decay,
             bias1,
-            bias2
+            bias2,
+			gradient_scale
         );
     }
 }
