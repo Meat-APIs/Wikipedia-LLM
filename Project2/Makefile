@@ -1,7 +1,7 @@
 CC = gcc
 NVCC = nvcc
 
-ARCH ?= compute_90
+ARCH ?= sm_50
 
 CFLAGS = -std=c11 -O2 -Wall -Wextra -Wpedantic
 NVCCFLAGS = -std=c++17 -O2 -arch=$(ARCH)

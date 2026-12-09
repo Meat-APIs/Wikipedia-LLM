@@ -57,6 +57,7 @@ dkms.conf
 *.dwo
 
 # Custom
+/checkpoints/
 *.parquet
 *.cluster
 
