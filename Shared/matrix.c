@@ -34,25 +34,41 @@ Matrix *Matrix_Add(Matrix *a, Matrix *b)
     return result;
 }
 
-Matrix *Matrix_Multiply(Matrix *a, Matrix *b)
+void Matrix_Multiply_Into(const Matrix *a, const Matrix *b, Matrix *out, int transpose_a, int transpose_b)
 {
-    Matrix *result = Matrix_Create(a->rows, b->cols);
+    size_t inner = transpose_a ? a->rows : a->cols;
 
-    for (size_t i = 0; i < a->rows; i++)
+    for (size_t i = 0; i < out->rows; i++)
     {
-        for (size_t j = 0; j < b->cols; j++)
+        for (size_t j = 0; j < out->cols; j++)
         {
-            for (size_t k = 0; k < a->cols; k++)
-            {
-                result->data[i * result->row_stride + j] += 
-                    a->data[i * a->row_stride + k] *
-                    b->data[k * b->row_stride + j];
+            float sum = 0.0f;
 
+            for (size_t k = 0; k < inner; k++)
+            {
+                float av = transpose_a
+                    ? a->data[k * a->row_stride + i]
+                    : a->data[i * a->row_stride + k];
+
+                float bv = transpose_b
+                    ? b->data[j * b->row_stride + k]
+                    : b->data[k * b->row_stride + j];
+
+                sum += av * bv;
             }
+
+            out->data[i * out->row_stride + j] = sum;
         }
     }
+}
 
-    return result;
+Matrix *Matrix_Multiply(Matrix *a, Matrix *b)
+{
+	Matrix *result = Matrix_Create(a->rows, b->cols);
+
+	Matrix_Multiply_Into(a, b, result, 0, 0);
+
+	return result;
 }
 
 Matrix *Matrix_Transpose(Matrix *a)

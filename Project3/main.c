@@ -31,7 +31,7 @@ static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
 	{
 		Token input_tokens[4096];
 		Token generated_tokens[GENERATION_MAX_TOKENS];
-		char generated_text[GENERATION_MAX_TOKENS * EOS_MARKER_LEN + 1];
+		char generated_text[GENERATION_MAX_TOKENS * TOKENIZER_MAX_TOKEN_BYTES + 1];
 		size_t generated_count;
 
 		printf("\n> ");
@@ -240,7 +240,7 @@ int main(int argc, char **argv)
 		.max_steps = MODEL_MAX_STEPS
 	};
 	const char *directory = PARTIAL_PARSED_DIRECTORY;
-	const char *checkpoint_filename = "project3.checkpoint";
+	const char *checkpoint_filename = "project3.bpe.checkpoint";
 	size_t steps = config.max_steps;
 	int noninteractive = 0;
 
@@ -266,6 +266,12 @@ int main(int argc, char **argv)
 	Tokenizer tokenizer;
 	Tokenizer_Init(&tokenizer);
 	Seed_Random(RANDOM_SEED);
+
+	char root_fingerprint[sizeof(BPE_FINGERPRINT)] = BPE_FINGERPRINT;
+	if (MPI_Bcast(root_fingerprint, sizeof(root_fingerprint), MPI_CHAR, 0, MPI_COMM_WORLD) != MPI_SUCCESS)
+		Fail("Unable to broadcast BPE vocabulary fingerprint");
+	if (strcmp(root_fingerprint, BPE_FINGERPRINT) != 0)
+		Fail("MPI ranks have different BPE vocabularies");
 
 	Model *model = Model_Create(&config);
 	size_t count = Model_Parameter_Count(model);

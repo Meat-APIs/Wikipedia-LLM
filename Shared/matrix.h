@@ -18,6 +18,7 @@ float Matrix_Get(Matrix *mat, size_t row, size_t col);
 void Matrix_Set(Matrix *mat, size_t row, size_t col, float value);
 
 Matrix *Matrix_Add(Matrix *a, Matrix *b);
+void Matrix_Multiply_Into(const Matrix *a, const Matrix *b, Matrix *out, int transpose_a, int transpose_b);
 Matrix *Matrix_Multiply(Matrix *a, Matrix *b);
 Matrix *Matrix_Transpose(Matrix *a);
 

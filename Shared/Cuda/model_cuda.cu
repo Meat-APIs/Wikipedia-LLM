@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../sampling.h"
+#include "../model_config.h"
 #include "model_cuda.h"
 #include "tensor_cuda.h"
 #include "parameter_cuda.h"
@@ -194,7 +196,7 @@ int Model_Save_CUDA(const Model *model, const char *filename)
 		return -1;
     size_t parameter_slots = Model_Parameter_Slots((Model *)model);
 
-    if (fwrite(&model->config, sizeof(model->config), 1, file) != 1 || fwrite(&parameter_slots, sizeof(parameter_slots), 1, file) != 1)
+    if (fwrite(BPE_FINGERPRINT, 1, sizeof(BPE_FINGERPRINT), file) != sizeof(BPE_FINGERPRINT) || fwrite(&model->config, sizeof(model->config), 1, file) != 1 || fwrite(&parameter_slots, sizeof(parameter_slots), 1, file) != 1)
     {
         fclose(file);
         return -1;
@@ -237,7 +239,9 @@ int Model_Load_CUDA(Model *model, const char *filename)
     ModelConfiguration config;
     size_t parameter_slots;
 
-    if (fread(&config, sizeof(config), 1, file) != 1 || fread(&parameter_slots, sizeof(parameter_slots), 1, file) != 1)
+    char fingerprint[sizeof(BPE_FINGERPRINT)];
+    if (fread(fingerprint, 1, sizeof(fingerprint), file) != sizeof(fingerprint) ||
+        memcmp(fingerprint, BPE_FINGERPRINT, sizeof(fingerprint)) != 0 || fread(&config, sizeof(config), 1, file) != 1 || fread(&parameter_slots, sizeof(parameter_slots), 1, file) != 1)
     {
         fclose(file);
         return -1;
@@ -319,7 +323,6 @@ cudaError_t Model_Generate_CUDA(Model *model, const Token *prompt, size_t prompt
         size_t history_start = history_length - context_used;
         size_t last_position = context_used - 1;
 
-        float best_logit;
 		Token next_token = 0;
 
         memset(context, 0, model_token_count * sizeof(Token));
@@ -334,20 +337,9 @@ cudaError_t Model_Generate_CUDA(Model *model, const Token *prompt, size_t prompt
 
 		cudaMemcpy(h_logits, model->logits->data + last_position * vocab_size, vocab_size * sizeof(float), cudaMemcpyDeviceToHost);
 
-		best_logit = h_logits[0];
+		next_token = Sample_Token(h_logits, vocab_size, GENERATION_TEMPERATURE);
 
-        for (size_t token = 1; token < vocab_size; token++)
-        {
-            float value = h_logits[token];
-
-            if (value > best_logit)
-            {
-                best_logit = value;
-                next_token = (Token)token;
-            }
-        }
-
-        if (next_token == 256)
+        if (next_token == TOKENIZER_EOS_TOKEN)
             break;
 
         generated[(*generated_count)++] = next_token;

@@ -7,7 +7,11 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 4 ]; then
 fi
 
 PROJECT=$1
+<<<<<<< HEAD
 STEPS=${2:-128}
+=======
+STEPS=${2:-5008}
+>>>>>>> d34f23d4e594caf2cb482e1cc64e4f01448a0690
 NP=${3:-1}
 ROOT=$(cd "$(dirname "$0")" && pwd)
 DATASET=${4:-"$ROOT/Training/Parsed/Partial"}
