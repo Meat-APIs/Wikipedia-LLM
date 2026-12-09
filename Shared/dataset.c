@@ -6,67 +6,85 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int Compare_Names(const void *a, const void *b)
+{
+    return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
 Dataset *Dataset_Load(const char *directory, const Tokenizer *tokenizer)
 {
     DIR *dir = opendir(directory);
-    Dataset *dataset;
+    if (!dir) return NULL;
+    Dataset *dataset = calloc(1, sizeof(Dataset));
+    char **names = NULL;
+    size_t count = 0;
     struct dirent *entry;
+    if (!dataset) { closedir(dir); return NULL; }
 
-    dataset = calloc(1, sizeof(Dataset));
-
-    while ((entry = readdir(dir)) != NULL) {
-        size_t path_size;
-        size_t file_size;
-        char *path;
-        char *text;
-        Token *tokens;
-        size_t token_count;
-        FILE *file;
-
-        if (entry->d_name[0] == '.')
+    while ((entry = readdir(dir)) != NULL)
+    {
+        const char *name = entry->d_name;
+        size_t n = strlen(name);
+        if (name[0] == '.' || ((n < 8 || strcmp(name + n - 8, ".cluster") != 0) &&
+             (n < 4 || strcmp(name + n - 4, ".txt") != 0)))
             continue;
-
-        path_size = strlen(directory) + strlen(entry->d_name) + 2;
-        path = malloc(path_size);
-        snprintf(path, path_size, "%s/%s", directory, entry->d_name);
-        file = fopen(path, "rb");
-        free(path);
-        if (file == NULL)
-            continue;
-
-        fseek(file, 0, SEEK_END);
-        file_size = (size_t) ftell(file);
-        rewind(file);
-
-        text = malloc(file_size);
-        fread(text, 1, file_size, file);
-        fclose(file);
-
-        tokens = malloc(file_size * sizeof(Token));
-        token_count = Tokenizer_Encode(tokenizer, text, file_size, tokens);
-        free(text);
-
-        dataset->tokens = realloc(dataset->tokens, (dataset->token_count + token_count) * sizeof(Token));
-        memcpy(dataset->tokens + dataset->token_count, tokens, token_count * sizeof(Token));
-        dataset->token_count += token_count;
-        free(tokens);
-
-        for (size_t index = dataset->token_count - token_count; index < dataset->token_count; index++)
-        {
-            if (dataset->tokens[index] == tokenizer->eos_token)
-                dataset->document_count++;
-        }
-
-        if (token_count > 0 && dataset->tokens[dataset->token_count - 1] != tokenizer->eos_token)
-        {
-            dataset->tokens = realloc(dataset->tokens, (dataset->token_count + 1) * sizeof(Token));
-            dataset->tokens[dataset->token_count++] = tokenizer->eos_token;
-            dataset->document_count++;
-        }
+        char **next = realloc(names, (count + 1) * sizeof(*names));
+        if (!next) goto fail;
+        names = next;
+        names[count] = malloc(n + 1);
+        if (!names[count]) goto fail;
+        memcpy(names[count++], name, n + 1);
     }
-
     closedir(dir);
+    dir = NULL;
+    if (count > 1) qsort(names, count, sizeof(*names), Compare_Names);
+
+    for (size_t i = 0; i < count; i++)
+    {
+        size_t path_size = strlen(directory) + strlen(names[i]) + 2;
+        char *path = malloc(path_size);
+        if (!path) goto fail;
+        snprintf(path, path_size, "%s/%s", directory, names[i]);
+        FILE *file = fopen(path, "rb");
+        free(path);
+        if (!file) goto fail;
+        if (fseek(file, 0, SEEK_END) != 0) { fclose(file); goto fail; }
+        long size = ftell(file);
+        if (size < 0 || (uintmax_t)size >= SIZE_MAX / sizeof(Token))
+        { fclose(file); goto fail; }
+        rewind(file);
+        size_t bytes = (size_t)size;
+        if (!bytes) { fclose(file); continue; }
+        char *text = malloc(bytes);
+        Token *tokens = malloc((bytes + 1) * sizeof(Token));
+        if (!text || !tokens || fread(text, 1, bytes, file) != bytes)
+        { free(text); free(tokens); fclose(file); goto fail; }
+        fclose(file);
+        size_t n = Tokenizer_Encode(tokenizer, text, bytes, tokens);
+        free(text);
+        if (n && tokens[n - 1] != tokenizer->eos_token)
+            tokens[n++] = tokenizer->eos_token;
+        if (n > SIZE_MAX / sizeof(Token) - dataset->token_count)
+        { free(tokens); goto fail; }
+        Token *next = realloc(dataset->tokens, (dataset->token_count + n) * sizeof(Token));
+        if (!next) { free(tokens); goto fail; }
+        dataset->tokens = next;
+        memcpy(next + dataset->token_count, tokens, n * sizeof(Token));
+        dataset->token_count += n;
+        for (size_t j = 0; j < n; j++)
+            if (tokens[j] == tokenizer->eos_token) dataset->document_count++;
+        free(tokens);
+    }
+    for (size_t i = 0; i < count; i++) free(names[i]);
+    free(names);
     return dataset;
+
+fail:
+    if (dir) closedir(dir);
+    for (size_t i = 0; i < count; i++) free(names[i]);
+    free(names);
+    Dataset_Free(dataset);
+    return NULL;
 }
 
 void Dataset_Free(Dataset *dataset)

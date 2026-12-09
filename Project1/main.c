@@ -22,7 +22,7 @@ static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
         size_t generated_count;
         Token input_tokens[4096];
         Token generated_tokens[GENERATION_MAX_TOKENS];
-        char generated_text[2048];
+        char generated_text[GENERATION_MAX_TOKENS * TOKENIZER_MAX_TOKEN_BYTES + 1];
 
         printf("\n> ");
         fflush(stdout);
@@ -86,7 +86,7 @@ int main(int argc, char **argv)
     Dataset *dataset;
     Model *model;
     AdamW optimizer;
-    const char *checkpoint_filename = "project1.checkpoint";
+    const char *checkpoint_filename = "project1.bpe.checkpoint";
     int continue_training = 1;
     int noninteractive = argc > 1 && strcmp(argv[argc - 1], "--noninteractive") == 0;
     int argument_count = argc - noninteractive;

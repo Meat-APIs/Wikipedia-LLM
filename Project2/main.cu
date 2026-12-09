@@ -23,7 +23,7 @@ static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
         size_t generated_count;
         Token input_tokens[4096];
         Token generated_tokens[GENERATION_MAX_TOKENS];
-        char generated_text[2048];
+        char generated_text[GENERATION_MAX_TOKENS * TOKENIZER_MAX_TOKEN_BYTES + 1];
 
         printf("\n> ");
         fflush(stdout);
@@ -83,7 +83,7 @@ int main(int argc, char **argv)
 	};
     
 	const char *directory = PARTIAL_PARSED_DIRECTORY;
-    const char *checkpoint_filename = "project2.checkpoint";
+    const char *checkpoint_filename = "project2.bpe.checkpoint";
     
 	Tokenizer tokenizer;
     Dataset *dataset;

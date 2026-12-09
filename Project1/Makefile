@@ -9,8 +9,8 @@ SOURCES = main.c $(wildcard ../Shared/*.c)
 
 all: $(TARGET)
 
-$(TARGET): $(SOURCES)
-	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+$(TARGET): $(SOURCES) $(wildcard ../Shared/*.h)
+	$(CC) $(CFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
 clean:
 	rm -f $(TARGET)
