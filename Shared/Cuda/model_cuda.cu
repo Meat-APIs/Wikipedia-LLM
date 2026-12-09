@@ -194,7 +194,7 @@ int Model_Save_CUDA(const Model *model, const char *filename)
 		return -1;
     size_t parameter_slots = Model_Parameter_Slots((Model *)model);
 
-    if (fwrite(&model->config, sizeof(model->config), 1, file) != 1 || fwrite(&parameter_slots, sizeof(parameter_slots), 1, file) != 1)
+    if (fwrite(BPE_FINGERPRINT, 1, sizeof(BPE_FINGERPRINT), file) != sizeof(BPE_FINGERPRINT) || fwrite(&model->config, sizeof(model->config), 1, file) != 1 || fwrite(&parameter_slots, sizeof(parameter_slots), 1, file) != 1)
     {
         fclose(file);
         return -1;
@@ -237,7 +237,9 @@ int Model_Load_CUDA(Model *model, const char *filename)
     ModelConfiguration config;
     size_t parameter_slots;
 
-    if (fread(&config, sizeof(config), 1, file) != 1 || fread(&parameter_slots, sizeof(parameter_slots), 1, file) != 1)
+    char fingerprint[sizeof(BPE_FINGERPRINT)];
+    if (fread(fingerprint, 1, sizeof(fingerprint), file) != sizeof(fingerprint) ||
+        memcmp(fingerprint, BPE_FINGERPRINT, sizeof(fingerprint)) != 0 || fread(&config, sizeof(config), 1, file) != 1 || fread(&parameter_slots, sizeof(parameter_slots), 1, file) != 1)
     {
         fclose(file);
         return -1;
@@ -347,7 +349,7 @@ cudaError_t Model_Generate_CUDA(Model *model, const Token *prompt, size_t prompt
             }
         }
 
-        if (next_token == 256)
+        if (next_token == TOKENIZER_EOS_TOKEN)
             break;
 
         generated[(*generated_count)++] = next_token;

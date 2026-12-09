@@ -63,3 +63,14 @@ dkms.conf
 
 # Mac
 *.DS_Store
+
+# BPE-generated training artifacts
+*.checkpoint
+__pycache__/
+Training/Tokenized/
+Project1/project1
+Project2/project2
+Project3/project3
+Project4/project4
+Project2/build/
+Project4/build/

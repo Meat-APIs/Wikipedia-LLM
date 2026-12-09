@@ -14,3 +14,8 @@ Same Full/Partial convention
 
 Scripts are just the related scripts to turn Datasets into Parsed files
 source .venv/bin/activate
+
+To train the vocabulary on the current training dataset, run the following from the repository root:
+```bash
+python3 Training/Scripts/train_bpe.py `Training/Parsed/Partial` --vocab-size 1024 --max-bytes 4000000
+```

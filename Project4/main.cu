@@ -66,7 +66,7 @@ static void Prompt_Model(Model *model, const Tokenizer *tokenizer)
 	{
 		Token input_tokens[4096];
 		Token generated_tokens[GENERATION_MAX_TOKENS];
-		char generated_text[GENERATION_MAX_TOKENS * EOS_MARKER_LEN + 1];
+		char generated_text[GENERATION_MAX_TOKENS * TOKENIZER_MAX_TOKEN_BYTES + 1];
 		size_t generated_count = 0;
 
 		printf("\n> ");
@@ -393,7 +393,7 @@ int main(int argc, char **argv)
 	config.max_steps = MODEL_MAX_STEPS;
 
 	const char *directory = PARTIAL_PARSED_DIRECTORY;
-	const char *checkpoint_filename = "project4.checkpoint";
+	const char *checkpoint_filename = "project4.bpe.checkpoint";
 	size_t steps = config.max_steps;
 	int sharded = 0, share_gpu = 0, positional = 0;
 	int noninteractive = 0, resume = 0;
@@ -432,6 +432,10 @@ int main(int argc, char **argv)
 		GRADIENT_ACCUMULATION_STEPS % (size_t)world_size != 0)
 		Fail("Invalid model configuration");
 
+	char root_fingerprint[sizeof(BPE_FINGERPRINT)] = BPE_FINGERPRINT;
+	MPI_CHECK(MPI_Bcast(root_fingerprint, sizeof(root_fingerprint), MPI_CHAR, 0, MPI_COMM_WORLD));
+	if(strcmp(root_fingerprint, BPE_FINGERPRINT) != 0)
+		Fail("MPI ranks have different BPE vocabularies");
 	Assign_GPU(rank, share_gpu);
 	Tokenizer tokenizer;
 	Tokenizer_Init(&tokenizer);
@@ -485,7 +489,7 @@ int main(int argc, char **argv)
 		if(sharded) dataset = Load_Shard(directory, &tokenizer, rank);
 		else
 		{
-			// The shared loader in the reference archive does not check opendir().
+			// Verify the dataset directory before loading.
 			DIR *dir = opendir(directory);
 			if(!dir) Fail("Unable to open dataset directory");
 			closedir(dir);
