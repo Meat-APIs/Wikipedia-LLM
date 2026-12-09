@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../sampling.h"
+#include "../model_config.h"
 #include "model_cuda.h"
 #include "tensor_cuda.h"
 #include "parameter_cuda.h"
@@ -321,7 +323,6 @@ cudaError_t Model_Generate_CUDA(Model *model, const Token *prompt, size_t prompt
         size_t history_start = history_length - context_used;
         size_t last_position = context_used - 1;
 
-        float best_logit;
 		Token next_token = 0;
 
         memset(context, 0, model_token_count * sizeof(Token));
@@ -336,18 +337,7 @@ cudaError_t Model_Generate_CUDA(Model *model, const Token *prompt, size_t prompt
 
 		cudaMemcpy(h_logits, model->logits->data + last_position * vocab_size, vocab_size * sizeof(float), cudaMemcpyDeviceToHost);
 
-		best_logit = h_logits[0];
-
-        for (size_t token = 1; token < vocab_size; token++)
-        {
-            float value = h_logits[token];
-
-            if (value > best_logit)
-            {
-                best_logit = value;
-                next_token = (Token)token;
-            }
-        }
+		next_token = Sample_Token(h_logits, vocab_size, GENERATION_TEMPERATURE);
 
         if (next_token == TOKENIZER_EOS_TOKEN)
             break;

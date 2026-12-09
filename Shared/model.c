@@ -1,4 +1,6 @@
 #include "model.h"
+#include "sampling.h"
+#include "model_config.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -301,8 +303,8 @@ size_t Model_Generate(Model *model, const Token *prompt,
         size_t history_start = history_length - context_used;
         size_t last_position = context_used - 1;
         Tensor *logits;
-        float best_logit;
-        Token next_token = 0;
+        
+		Token next_token = 0;
 
         memset(context, 0, model_token_count * sizeof(Token));
         for (size_t batch = 0; batch < model->config.batch_size; batch++)
@@ -311,18 +313,8 @@ size_t Model_Generate(Model *model, const Token *prompt,
         }
 
         logits = Model_Forward(model, context);
-        best_logit = logits->data[last_position * model->config.vocab_size];
 
-        for (size_t token = 1; token < model->config.vocab_size; token++)
-        {
-            float value = logits->data[last_position * model->config.vocab_size + token];
-
-            if (value > best_logit)
-            {
-                best_logit = value;
-                next_token = token;
-            }
-        }
+		next_token = Sample_Token(logits->data + last_position * model->config.vocab_size, model->config.vocab_size, GENERATION_TEMPERATURE);
 
         if (next_token == TOKENIZER_EOS_TOKEN)
             break;

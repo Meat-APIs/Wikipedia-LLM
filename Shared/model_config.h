@@ -21,4 +21,6 @@
 
 #define RANDOM_SEED 455
 
+#define GENERATION_TEMPERATURE 0.8f
+
 #endif
